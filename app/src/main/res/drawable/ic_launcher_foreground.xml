@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Deux cartes qui se croisent : une par joueur. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="66" android:rotation="-16">
+        <path android:fillColor="#F2B84B"
+            android:pathData="M39,34h22a4,4 0 0 1 4,4v32a4,4 0 0 1 -4,4h-22a4,4 0 0 1 -4,-4v-32a4,4 0 0 1 4,-4z" />
+    </group>
+    <group android:pivotX="54" android:pivotY="66" android:rotation="14">
+        <path android:fillColor="#FBF3E4"
+            android:pathData="M47,34h22a4,4 0 0 1 4,4v32a4,4 0 0 1 -4,4h-22a4,4 0 0 1 -4,-4v-32a4,4 0 0 1 4,-4z" />
+        <path android:fillColor="#D4483B"
+            android:pathData="M58,64C52,59 48,55.5 48,51C48,48 50.2,46 53,46C55,46 57,47.2 58,49C59,47.2 61,46 63,46C65.8,46 68,48 68,51C68,55.5 64,59 58,64z" />
+    </group>
+</vector>
