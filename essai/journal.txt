@@ -1,0 +1,10 @@
+b'Performing Streamed Install\nSuccess\n'
+capture accueil
+capture salon
+capture bot-debut
+capture bot-rejet
+capture bot-resultat
+capture bot-resultat
+capture bot-quitter
+capture bot-accueil
+TOUT EST BON, mains: 2
