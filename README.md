@@ -1,54 +1,48 @@
 # Jeux à 2
 
-App Android de jeux à deux, un téléphone chacun, sur le même Wi-Fi ou en partage de connexion.
-Sans compte, sans pub, sans serveur.
+App Android de jeux à deux, un téléphone chacun. Premier jeu : le gin rami.
 
-**Jeux disponibles :** gin rami.
+- **En local** : les téléphones du même Wi-Fi qui ont l'app ouverte se voient tout seuls.
+- **En ligne** : par le serveur, avec une alerte si l'app de l'autre est fermée.
+- **Contre le bot** : pour s'entraîner seul.
 
-## Jouer
+Celui qui invite tient la partie sur son téléphone ; il peut la reprendre plus tard avec le même joueur.
 
-1. Installer `JeuxA2.apk` depuis la [dernière version](../../releases/latest) sur les deux téléphones (Android 8 ou plus).
-2. Premier téléphone : **Gin rami**, puis **Créer une partie**.
-3. Second téléphone : **Gin rami**, puis **Rejoindre une partie**.
+## 1. Installer le serveur
 
-Pour s'entraîner seul : **Gin rami**, puis **Jouer contre le bot**.
+1. **Image** : après la première publication, la rendre publique (GitHub > *Packages* > `jeux-a2-server` > *Package settings* > *Change visibility*).
+2. **Portainer** : *Stacks* > *Add stack* > *Web editor*, coller `docker-compose.yml`, puis renseigner les variables de `.env.example`.
+3. **Nginx Proxy Manager** : `game.maisondrusch.duckdns.org` vers `http://IP:47310`, avec **Websockets Support** et un certificat SSL. Rien à rediriger de plus sur la box.
+4. Vérifier : `https://game.maisondrusch.duckdns.org/health` répond `{"ok":true,…}`.
 
-Celui qui crée la partie la garde sur son téléphone : il peut la reprendre plus tard.
+## 2. Alertes quand l'app est fermée (facultatif)
 
-## Clé de signature (une seule fois)
+1. Console Firebase, projet d'App-visio : *Ajouter une application* Android, package **`com.kyzer.jeuxa2`**, puis télécharger `google-services.json`.
+2. L'encoder en base64 et le mettre dans le secret GitHub `GOOGLE_SERVICES_JSON` (*Settings* > *Secrets and variables* > *Actions*).
+   PowerShell : `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\google-services.json")) | Set-Clipboard`
+3. Dans la stack, mettre dans `FIREBASE_CREDENTIALS_BASE64` la même clé de service que pour App-visio.
+4. Publier à nouveau.
 
-Android n'accepte une mise à jour que si elle est signée avec la même clé que l'app installée.
-**Sauvegarde le fichier `.p12` et son mot de passe** : sans eux, il faudrait désinstaller l'app pour la mettre à jour.
-Ne les mets jamais dans le dépôt.
+## 3. Publier une version
 
-Dans PowerShell, avec un JDK installé (le mot de passe est demandé) :
+Un push ne compile rien. Lancer le workflow **Publier**, puis *Update the stack* dans Portainer : le serveur et l'app sont à jour ensemble.
+Au lancement suivant, l'app se bloque jusqu'à l'installation. Si le serveur est injoignable, elle laisse jouer.
 
-```powershell
-keytool -genkeypair -storetype PKCS12 -keystore jeuxa2.p12 -alias jeuxa2 -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Jeux a 2"
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\jeuxa2.p12")) | Set-Clipboard
-```
+Les APK sont signés avec `debug.keystore`, une clé fixe et publique : c'est ce qui permet d'installer par-dessus.
+Elle ne prouve donc pas l'origine d'un APK : n'installer que ceux du serveur ou de ce dépôt.
 
-Puis, dans GitHub, *Settings > Secrets and variables > Actions*, créer deux secrets :
-
-| Nom | Valeur |
-| --- | --- |
-| `KEYSTORE_BASE64` | le contenu du presse-papiers |
-| `KEYSTORE_PASSWORD` | le mot de passe choisi |
-
-## Versions et mises à jour
-
-- Un push sur une branche lance les tests et produit un APK de test, qui s'installe à côté de la vraie app.
-- Un push sur `main` publie une version signée. Au lancement suivant, l'app se bloque jusqu'à son installation.
-- Sans internet, la vérification est impossible : l'app laisse jouer. Deux téléphones en versions différentes ne peuvent pas jouer ensemble.
-
-## Ajouter un jeu
+## 4. Ajouter un jeu
 
 | Dossier | Rôle |
 | --- | --- |
-| `core/` | contrat `TwoPlayerGame`, catalogue, sauvegarde |
-| `net/` | découverte, connexion, reprise après coupure |
+| `core/` | contrat `TwoPlayerGame`, catalogue, chrono, sauvegarde |
+| `net/` | réseau local, serveur, reprise après coupure |
 | `maj/` | mise à jour obligatoire |
-| `ginrami/` | règles du gin rami (barème dans `GinRules.kt`) et bot |
+| `ginrami/` | règles (barème dans `GinRules.kt`) et bot |
 | `ui/` | écrans |
+| `server/` | serveur Node : présence, invitations, relais, APK |
+| `outils/` | génération des avatars, des sons et du décor 3D |
 
-Les étapes sont décrites dans `core/Catalogue.kt`.
+Les étapes sont décrites dans `core/Catalogue.kt`. Le serveur n'a rien à savoir du nouveau jeu.
+
+Polices Outfit et Oswald sous licence OFL (`licences/`).

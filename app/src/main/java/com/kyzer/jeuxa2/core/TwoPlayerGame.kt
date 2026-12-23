@@ -27,6 +27,12 @@ interface TwoPlayerGame {
 
     /** Vrai quand la partie est terminée (plus rien à reprendre). */
     val finished: Boolean
+
+    /** Identifie le tour en cours, pour le chrono ; null quand personne n'a à jouer. */
+    val turnKey: String?
+
+    /** Temps écoulé : joue un coup raisonnable et légal à la place du joueur dont c'est le tour. */
+    fun playForTimeout()
 }
 
 /** Adversaire automatique : choisit une action d'après sa seule vue, ou null s'il n'a rien à faire. */

@@ -42,11 +42,33 @@ class GinGame(private val random: Random = SecureRandom()) : TwoPlayerGame {
     private var result: JSONObject? = null
     private val ready = mutableSetOf<Int>()
 
+    /** Compte les tours depuis le début ; sert au chrono et aux animations de distribution. */
+    private var turnNo = 0
+    private var handNo = 0
+
     init {
         deal()
     }
 
     override val finished get() = phase == Phase.MATCH_OVER
+
+    override val turnKey get() = if (phase == Phase.HAND_OVER || phase == Phase.MATCH_OVER) null else "$matchId/$turnNo"
+
+    override fun playForTimeout() {
+        val p = turn
+        when (phase) {
+            Phase.OFFER -> pass(p)
+            Phase.DRAW, Phase.DISCARD -> {
+                if (phase == Phase.DRAW) drawStock(p)
+                // Jamais de frappe automatique : c'est au joueur de la décider.
+                val card = hands[p].filter { it != taken }
+                    .minWith(compareBy({ Melds.best(hands[p] - it).deadwood }, { -it.points }))
+                discard(p, card, knock = false)
+            }
+            else -> return
+        }
+        event.put("auto", true)
+    }
 
     // ---------------------------------------------------------------- Actions
 
@@ -81,6 +103,7 @@ class GinGame(private val random: Random = SecureRandom()) : TwoPlayerGame {
         if (phase != Phase.OFFER) return false
         passes++
         turn = 1 - p
+        turnNo++
         if (passes == 2) {
             phase = Phase.DRAW
             mustDrawStock = true
@@ -119,6 +142,7 @@ class GinGame(private val random: Random = SecureRandom()) : TwoPlayerGame {
             endHand(JSONObject().put("type", "void").put("winner", -1).put("points", 0))
         } else {
             turn = 1 - p
+            turnNo++
             phase = Phase.DRAW
         }
         return true
@@ -148,6 +172,8 @@ class GinGame(private val random: Random = SecureRandom()) : TwoPlayerGame {
         discard = mutableListOf(draw())
         stock = deck
         turn = 1 - dealer
+        turnNo++
+        handNo++
         phase = Phase.OFFER
         passes = 0
         mustDrawStock = false
@@ -194,6 +220,8 @@ class GinGame(private val random: Random = SecureRandom()) : TwoPlayerGame {
             .put("hand", JSONArray(hands[player]))
             .put("oppCount", hands[1 - player].size)
             .put("top", discard.lastOrNull() ?: -1)
+            .put("under", discard.getOrNull(discard.size - 2) ?: -1)
+            .put("handNo", handNo)
             .put("stock", stock.size)
             .put("turn", turn)
             .put("dealer", dealer)
@@ -215,6 +243,8 @@ class GinGame(private val random: Random = SecureRandom()) : TwoPlayerGame {
         .put("scores", JSONArray(scores.toList()))
         .put("dealer", dealer)
         .put("turn", turn)
+        .put("turnNo", turnNo)
+        .put("handNo", handNo)
         .put("phase", phase.name)
         .put("passes", passes)
         .put("mustStock", mustDrawStock)
@@ -233,6 +263,8 @@ class GinGame(private val random: Random = SecureRandom()) : TwoPlayerGame {
             scores = j.getJSONArray("scores").ints().toIntArray()
             dealer = j.getInt("dealer")
             turn = j.getInt("turn")
+            turnNo = j.getInt("turnNo")
+            handNo = j.getInt("handNo")
             phase = Phase.valueOf(j.getString("phase"))
             passes = j.getInt("passes")
             mustDrawStock = j.getBoolean("mustStock")

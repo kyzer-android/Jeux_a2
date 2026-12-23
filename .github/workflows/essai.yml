@@ -4,26 +4,26 @@ permissions: { contents: write }
 jobs:
   essai:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --prefix server --no-audit --no-fund
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
-      - run: gradle assembleDebug -q
       - run: |
+          gradle testDebugUnitTest assembleDebug --console=plain > build.log 2>&1 || { grep -E '^e: |FAILED|went wrong|error:' -A2 build.log | head -60 > essai/journal.txt; echo ECHEC=1 >> $GITHUB_ENV; }
+      - if: env.ECHEC != '1'
+        run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
+      - if: env.ECHEC != '1'
+        uses: reactivecircus/android-emulator-runner@v2
         continue-on-error: true
-        with:
-          api-level: 34
-          arch: x86_64
-          target: google_apis
-          profile: pixel_6
-          disable-animations: true
-          script: bash essai/go.sh
+        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_6, disable-animations: true, script: bash essai/go.sh }
       - run: |
           git config user.name essai; git config user.email essai@users.noreply.github.com
           git add -f essai && git commit -qm "Captures" && git push

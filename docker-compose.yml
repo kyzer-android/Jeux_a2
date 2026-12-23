@@ -1,0 +1,20 @@
+# Serveur de Jeux à 2 : jeu en ligne et mises à jour de l'app.
+# À coller tel quel dans Portainer (Stacks > Add stack > Web editor), avec les variables de .env.example.
+# HTTPS : Nginx Proxy Manager, game.maisondrusch.duckdns.org vers http://IP:47310, « Websockets Support » activé.
+services:
+  server:
+    image: ghcr.io/kyzer-android/jeux-a2-server:${SERVER_TAG:-latest}
+    pull_policy: always # chaque « Update the stack » récupère la dernière version publiée
+    restart: unless-stopped
+    environment:
+      TEST_PASSWORD: "${TEST_PASSWORD}"
+      FIREBASE_CREDENTIALS_BASE64: "${FIREBASE_CREDENTIALS_BASE64:-}"
+      PORT: "47310"
+      DATA_DIR: /data
+    volumes:
+      - jeux-a2-data:/data
+    ports:
+      - "${API_PORT:-47310}:47310" # réseau local seulement, cible de Nginx Proxy Manager
+
+volumes:
+  jeux-a2-data:

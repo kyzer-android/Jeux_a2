@@ -1,58 +1,159 @@
 package com.kyzer.jeuxa2
 
 import android.app.Application
-import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kyzer.jeuxa2.core.Catalogue
+import com.kyzer.jeuxa2.core.Effects
 import com.kyzer.jeuxa2.core.Finished
 import com.kyzer.jeuxa2.core.GameDef
+import com.kyzer.jeuxa2.core.Sfx
 import com.kyzer.jeuxa2.core.Storage
 import com.kyzer.jeuxa2.ginrami.ints
 import com.kyzer.jeuxa2.maj.NewVersion
+import com.kyzer.jeuxa2.maj.UpdateState
 import com.kyzer.jeuxa2.maj.Updater
 import com.kyzer.jeuxa2.net.Discovery
-import com.kyzer.jeuxa2.net.FoundGame
 import com.kyzer.jeuxa2.net.GuestSession
 import com.kyzer.jeuxa2.net.HostSession
 import com.kyzer.jeuxa2.net.Identity
 import com.kyzer.jeuxa2.net.Lan
-import com.kyzer.jeuxa2.net.Protocol
+import com.kyzer.jeuxa2.net.LanInvitation
+import com.kyzer.jeuxa2.net.LanNode
+import com.kyzer.jeuxa2.net.LanPlayer
+import com.kyzer.jeuxa2.net.OnlineClient
+import com.kyzer.jeuxa2.net.OnlinePlayer
+import com.kyzer.jeuxa2.net.OnlineState
+import com.kyzer.jeuxa2.net.Peer
+import com.kyzer.jeuxa2.net.RelayGuestSession
 import com.kyzer.jeuxa2.net.Session
 import com.kyzer.jeuxa2.net.SessionState
 import com.kyzer.jeuxa2.net.SoloSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 sealed interface Screen {
+    /** Création du personnage au premier lancement, puis modification. */
+    data class Profile(val first: Boolean) : Screen
     data object Home : Screen
-    data class Lobby(val game: GameDef) : Screen
-    data class Join(val game: GameDef) : Screen
+    data object Local : Screen
+    data object Online : Screen
+    data object OnlineSetup : Screen
+    data object Solo : Screen
     data object Session : Screen
 }
 
-/** Partie sauvegardée chez l'hôte, proposée sur le salon. */
-data class Resumable(val gameId: String, val opponent: String, val data: JSONObject)
+/** Partie sauvegardée sur ce téléphone, à reprendre avec le même joueur. */
+data class Resumable(val gameId: String, val opponentId: String, val opponent: String, val data: JSONObject)
 
-class AppViewModel(app: Application) : AndroidViewModel(app) {
+/** Invitation reçue, quel que soit le réseau. */
+data class Incoming(val key: Any, val from: Peer, val game: GameDef, val accept: () -> Unit, val decline: () -> Unit)
+
+/** Invitation envoyée, en attente de réponse. */
+data class Outgoing(val to: Peer, val cancel: () -> Unit)
+
+/** Toutes les fonctions sont appelées depuis le thread principal ; les réponses du réseau y sont ramenées. */
+class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Events {
     private val storage = Storage(app)
     private val discovery = Discovery(app)
-    val updater = Updater(app)
+    private var lan: LanNode? = null
+    val online = OnlineClient(this)
+    val updater = Updater(app) { storage.serverUrl }
+    val effects = Effects(app, storage)
 
-    val screen = MutableStateFlow<Screen>(Screen.Home)
+    val screen = MutableStateFlow<Screen>(if (storage.avatar.isEmpty()) Screen.Profile(first = true) else Screen.Home)
     val session = MutableStateFlow<SessionState?>(null)
-    val found = MutableStateFlow<List<FoundGame>>(emptyList())
-    val playerName = MutableStateFlow(storage.playerName.ifBlank { Build.MODEL.take(20) })
+    val lanPlayers = MutableStateFlow<List<LanPlayer>>(emptyList())
+    val playerName = MutableStateFlow(storage.playerName)
+    val avatar = MutableStateFlow(storage.avatar)
+    val turnSeconds = MutableStateFlow(storage.turnSeconds)
     val history = MutableStateFlow(storage.history())
     val resumable = MutableStateFlow(readResumable())
+    val game = MutableStateFlow(Catalogue.games.first())
+    val incoming = MutableStateFlow<Incoming?>(null)
+    val outgoing = MutableStateFlow<Outgoing?>(null)
+
+    /** Petit message à montrer une fois (refus, joueur injoignable…). */
+    val notice = MutableStateFlow<String?>(null)
 
     private var current: Session? = null
 
-    // ------------------------------------------------------------ Mise à jour
+    /** Change à chaque partie : les messages d'une ancienne partie sont ignorés. */
+    private var generation = 0
+    private var wantsResume = false
+    private var visible = false
 
-    /** Appelé à chaque retour dans l'app ; jamais au milieu d'une partie. */
+    // Partie en ligne : l'un ou l'autre selon qui a invité.
+    private var onlineHost: HostSession? = null
+    private var onlineGuest: RelayGuestSession? = null
+    private var relay: OnlineClient.Relay? = null
+
+    val serverUrl get() = storage.serverUrl
+    val hasPassword get() = storage.password.isNotEmpty()
+
+    private fun identity() =
+        Identity(storage.playerId, playerName.value.ifBlank { "Joueur" }, avatar.value, BuildConfig.VERSION_CODE)
+
+    private fun onMain(block: () -> Unit) {
+        viewModelScope.launch(Dispatchers.Main) { block() }
+    }
+
+    // ------------------------------------------------------------ Vie de l'app
+
+    fun onVisible() {
+        visible = true
+        Push.appVisible = true
+        Push.hideAll(getApplication())
+        current?.setPaused(false)
+        joinNetworks()
+        checkUpdate()
+    }
+
+    fun onHidden() {
+        visible = false
+        Push.appVisible = false
+        current?.setPaused(true)
+        // Pendant une partie, on garde la connexion le plus longtemps possible.
+        if (current == null) leaveNetworks()
+    }
+
+    /** Devient visible des autres joueurs, sur le Wi-Fi et en ligne, dès que l'app est ouverte. */
+    private fun joinNetworks() {
+        if (!visible || avatar.value.isEmpty()) return
+        if (lan == null) {
+            viewModelScope.launch {
+                val node = withContext(Dispatchers.IO) {
+                    runCatching {
+                        LanNode(
+                            ::identity, newSocket = { Lan.wifiSocket(getApplication()) },
+                            onInvitation = { onMain { lanInvitation(it) } },
+                            onWithdrawn = { i -> onMain { if (incoming.value?.key === i) incoming.value = null } },
+                        )
+                    }.getOrNull()
+                } ?: return@launch
+                if (!visible || lan != null) node.close() else {
+                    lan = node
+                    discovery.start(identity(), node.port) { list -> onMain { mergeLan(list) } }
+                }
+            }
+        }
+        if (hasPassword) online.connect(storage.serverUrl, storage.password, identity())
+    }
+
+    private fun leaveNetworks() {
+        discovery.stop()
+        lan?.close()
+        lan = null
+        lanPlayers.value = emptyList()
+        incoming.value = null
+        outgoing.value?.cancel?.invoke()
+        outgoing.value = null
+        online.disconnect()
+    }
+
     fun checkUpdate() {
         if (current == null) viewModelScope.launch { updater.check() }
     }
@@ -61,98 +162,249 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { updater.download(v) }
     }
 
+    // ------------------------------------------------------------ Réglages
+
+    fun editProfile() {
+        screen.value = Screen.Profile(first = false)
+    }
+
+    fun saveProfile(name: String, avatarId: String) {
+        storage.playerName = name.trim().take(20)
+        storage.avatar = avatarId
+        playerName.value = storage.playerName
+        avatar.value = avatarId
+        // Se présente à nouveau, sous son nouveau visage.
+        leaveNetworks()
+        joinNetworks()
+        home()
+    }
+
+    fun setTurnSeconds(seconds: Int) {
+        storage.turnSeconds = seconds
+        turnSeconds.value = seconds
+    }
+
+    fun saveServer(address: String, password: String) {
+        storage.serverUrl = address.trim().trimEnd('/').let { if (it.startsWith("http")) it else "https://$it" }
+        storage.password = password.trim()
+        online.disconnect()
+        joinNetworks()
+        screen.value = Screen.Online
+    }
+
     // ------------------------------------------------------------ Navigation
 
-    fun rename(name: String) {
-        playerName.value = name.take(20)
-        storage.playerName = playerName.value.trim()
-    }
-
-    fun openLobby(game: GameDef) {
-        discovery.stopSearch()
+    fun open(target: Screen) {
         resumable.value = readResumable()
-        screen.value = Screen.Lobby(game)
-    }
-
-    fun openJoin(game: GameDef) {
-        found.value = emptyList()
-        discovery.search { found.value = it }
-        screen.value = Screen.Join(game)
+        screen.value = if (target == Screen.Online && !hasPassword) Screen.OnlineSetup else target
     }
 
     fun home() {
         closeSession()
-        discovery.stopSearch()
         history.value = storage.history()
         resumable.value = readResumable()
         screen.value = Screen.Home
         checkUpdate()
     }
 
-    // ------------------------------------------------------------ Parties
+    // ------------------------------------------------------------ Invitations sur le Wi-Fi
 
-    private fun identity() =
-        Identity(storage.playerId, playerName.value.trim().ifBlank { "Joueur" }, BuildConfig.VERSION_CODE)
+    private val manual = mutableListOf<LanPlayer>()
 
-    fun host(game: GameDef, resume: Resumable? = null) {
-        closeSession()
-        screen.value = Screen.Session
-        viewModelScope.launch(Dispatchers.IO) {
-            val s = runCatching {
-                HostSession(game, identity(), resume?.data, onState = ::onState, onSave = storage::saveGame)
-            }.getOrElse {
-                onState(SessionState.Ended("Impossible d'ouvrir la partie sur ce téléphone."))
-                return@launch
+    private fun mergeLan(found: List<LanPlayer>) {
+        lanPlayers.value = (found + manual).distinctBy { it.peer.id }
+    }
+
+    /** Cherche un joueur à une adresse saisie, quand la détection automatique est bloquée par le réseau. */
+    fun findByAddress(text: String) {
+        val host = text.trim()
+        val valid = Regex("""\d{1,3}(\.\d{1,3}){3}""").matches(host) && host.split(".").all { it.toInt() <= 255 }
+        val node = lan
+        if (!valid || node == null) {
+            notice.value = "Cette adresse n'est pas valide."
+            return
+        }
+        viewModelScope.launch {
+            val player = withContext(Dispatchers.IO) { node.probe(host) }
+            if (player == null) notice.value = "Personne à cette adresse. L'app est-elle ouverte sur l'autre téléphone ?"
+            else {
+                manual.removeAll { it.peer.id == player.peer.id }
+                manual += player
+                mergeLan(lanPlayers.value.filter { it.peer.id != player.peer.id })
             }
-            if (start(s)) discovery.advertise(identity().name, game.id, s.port)
         }
     }
 
-    fun solo(game: GameDef) {
-        val bot = game.bot ?: return
+    fun invite(to: LanPlayer, resume: Boolean) {
+        val node = lan ?: return
+        val game = game.value
         closeSession()
-        screen.value = Screen.Session
-        start(SoloSession(game, bot, onState = ::onState))
+        val gen = ++generation
+        viewModelScope.launch {
+            val saved = resumable.value?.takeIf { resume }?.data
+            val host = withContext(Dispatchers.IO) {
+                runCatching {
+                    HostSession(game, identity(), saved, storage.turnSeconds * 1000L, invited = to.peer, onState = { onState(gen, it) }, onSave = storage::saveGame)
+                }.getOrNull()
+            }
+            if (host == null || gen != generation) {
+                host?.stop()
+                return@launch
+            }
+            current = host
+            val cancel = node.invite(to, game.id, host.port) { why ->
+                onMain {
+                    if (gen != generation) return@onMain
+                    outgoing.value = null
+                    if (why == null) screen.value = Screen.Session else {
+                        closeSession()
+                        notice.value = why
+                    }
+                }
+            }
+            outgoing.value = Outgoing(to.peer) {
+                cancel()
+                closeSession()
+            }
+        }
     }
 
-    fun join(host: String, port: Int) {
-        closeSession()
-        discovery.stopSearch()
-        screen.value = Screen.Session
-        start(GuestSession(host, port, identity(), { Lan.wifiSocket(getApplication()) }, ::onState))
+    private fun lanInvitation(i: LanInvitation) {
+        val game = Catalogue.find(i.game)
+        when {
+            game == null || updater.state.value !is UpdateState.Ok -> i.decline("Ce joueur doit d'abord mettre l'app à jour.")
+            busy() -> i.decline("${playerName.value} est déjà occupé.")
+            else -> receive(
+                Incoming(i, i.from, game, accept = {
+                    i.accept()
+                    closeSession()
+                    val gen = ++generation
+                    screen.value = Screen.Session
+                    current = GuestSession(i.host, i.port, identity(), { Lan.wifiSocket(getApplication()) }) { onState(gen, it) }
+                }, decline = { i.decline() })
+            )
+        }
     }
 
-    /** Accepte « 192.168.1.20 » ou « 192.168.1.20:47800 ». Renvoie false si l'adresse est invalide. */
-    fun joinByAddress(text: String): Boolean {
-        val m = Regex("""^(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{1,5}))?$""").matchEntire(text.trim()) ?: return false
-        val port = m.groupValues[2].ifEmpty { "${Protocol.PORT}" }.toInt()
-        if (port !in 1..65535 || m.groupValues[1].split(".").any { it.toInt() > 255 }) return false
-        join(m.groupValues[1], port)
-        return true
+    private fun busy() = current != null || outgoing.value != null || incoming.value != null
+
+    private fun receive(i: Incoming) {
+        incoming.value = i
+        effects.play(Sfx.MY_TURN)
+        effects.buzz()
+    }
+
+    fun answer(accept: Boolean) {
+        val i = incoming.value ?: return
+        incoming.value = null
+        if (accept) i.accept() else i.decline()
+    }
+
+    // ------------------------------------------------------------ Invitations en ligne
+
+    fun invite(to: OnlinePlayer, resume: Boolean) {
+        closeSession()
+        wantsResume = resume
+        online.send(JSONObject().put("t", "invite").put("to", to.peer.id).put("game", game.value.id))
+        outgoing.value = Outgoing(to.peer) {
+            online.send(JSONObject().put("t", "cancel"))
+            outgoing.value = null
+        }
+    }
+
+    override fun onWelcome() = Push.token { online.send(JSONObject().put("t", "fcm").put("token", it)) }
+
+    override fun onInvite(invite: String, from: Peer, game: String) {
+        val reply = { type: String -> online.send(JSONObject().put("t", type).put("invite", invite)) }
+        val def = Catalogue.find(game)
+        if (def == null || busy() || updater.state.value !is UpdateState.Ok) {
+            if (incoming.value?.key != invite) reply("decline")
+            return
+        }
+        receive(Incoming(invite, from, def, accept = { reply("accept") }, decline = { reply("decline") }))
+    }
+
+    override fun onInviteEnd(invite: String) {
+        if (incoming.value?.key == invite) incoming.value = null
+    }
+
+    override fun onInviteFailed(why: String) {
+        outgoing.value = null
+        notice.value = why
+    }
+
+    override fun onStart(table: String, host: Boolean, game: String, peer: Peer) {
+        val def = Catalogue.find(game) ?: return
+        outgoing.value = null
+        incoming.value = null
+        val gen = ++generation
+        val link = online.Relay(table)
+        relay = link
+        screen.value = Screen.Session
+        current = if (host) {
+            val saved = readResumable()?.takeIf { wantsResume && it.opponentId == peer.id && it.gameId == game }?.data
+            HostSession(def, identity(), saved, storage.turnSeconds * 1000L, port = null, invited = peer, onState = { onState(gen, it) }, onSave = storage::saveGame)
+                .also { onlineHost = it }
+        } else {
+            RelayGuestSession(identity(), link) { onState(gen, it) }.also { onlineGuest = it }
+        }
+    }
+
+    override fun onRelay(table: String, message: JSONObject) {
+        val link = relay ?: return
+        // L'invité a pu se présenter avant que l'hôte soit prêt : il recommence à chaque retour de l'autre.
+        onlineHost?.receive(link, message)
+        onlineGuest?.receive(message)
+    }
+
+    override fun onPeer(table: String, online: Boolean) {
+        onlineGuest?.peerOnline(online)
+        val host = onlineHost ?: return
+        // Nouveau canal à chaque retour, pour que l'invité se présente à nouveau.
+        if (!online) relay?.let(host::lost)
+        relay = this.online.Relay(table)
+    }
+
+    override fun onTableEnd() {
+        onlineGuest?.hostLeft()
+        if (onlineHost != null) {
+            val name = (session.value as? SessionState.Playing)?.opponent ?: "L'autre joueur"
+            closeSession()
+            session.value = SessionState.Ended("$name a quitté la table. Tu pourras reprendre la partie en l'invitant à nouveau.")
+        }
+    }
+
+    // ------------------------------------------------------------ Parties
+
+    fun solo() {
+        val def = game.value
+        val bot = def.bot ?: return
+        closeSession()
+        val gen = ++generation
+        screen.value = Screen.Session
+        current = SoloSession(def, bot, storage.turnSeconds * 1000L) { onState(gen, it) }
     }
 
     fun act(type: String, card: Int = -1) {
         current?.act(JSONObject().put("t", type).put("c", card))
     }
 
-    @Synchronized
-    private fun start(s: Session): Boolean {
-        // L'utilisateur a pu revenir en arrière pendant l'ouverture.
-        val wanted = screen.value is Screen.Session
-        if (wanted) current = s else s.stop()
-        return wanted
-    }
-
-    @Synchronized
     private fun closeSession() {
-        discovery.stopAdvertising()
+        generation++
         current?.stop()
+        online.table?.let { online.send(JSONObject().put("t", "leave").put("table", it)) }
+        online.table = null
         current = null
+        onlineHost = null
+        onlineGuest = null
+        relay = null
+        outgoing.value = null
         session.value = null
+        if (!visible) leaveNetworks()
     }
 
-    private fun onState(state: SessionState) {
-        if (screen.value !is Screen.Session) return
+    private fun onState(gen: Int, state: SessionState) = onMain {
+        if (gen != generation) return@onMain
         session.value = state
         if (state is SessionState.Playing && !state.solo) recordIfFinished(state)
     }
@@ -170,11 +422,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val j = storage.savedGame() ?: return null
         val id = j.optString("game")
         if (Catalogue.find(id) == null) return null
-        return Resumable(id, j.optString("guestName"), j)
+        return Resumable(id, j.optString("guestId"), j.optString("guestName"), j)
     }
 
     override fun onCleared() {
+        visible = false
         closeSession()
-        discovery.stopSearch()
+        leaveNetworks()
     }
 }

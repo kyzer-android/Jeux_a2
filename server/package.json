@@ -1,0 +1,18 @@
+{
+  "name": "jeux-a2-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Serveur de Jeux à 2 : présence, invitations, relais des parties, notifications et mises à jour de l'app",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

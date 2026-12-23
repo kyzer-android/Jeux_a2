@@ -158,4 +158,18 @@ class GinGameTest {
             assertTrue(g.view(0).scores.max() >= 100)
         }
     }
+
+    @Test fun `le temps ecoule joue toujours un coup legal, sans jamais frapper`() {
+        repeat(100) { n ->
+            val g = GinGame(Random(n.toLong()))
+            var turns = 0
+            while (g.turnKey != null) {
+                val key = g.turnKey
+                g.playForTimeout()
+                assertNotEquals(key, g.turnKey)
+                check(++turns < 100)
+            }
+            assertEquals("void", g.view(0).result!!.type)
+        }
+    }
 }

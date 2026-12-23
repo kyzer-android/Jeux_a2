@@ -11,9 +11,6 @@ import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.net.Socket
 
-/** Une partie trouvée sur le réseau. */
-data class FoundGame(val key: String, val player: String, val gameId: String, val host: String, val port: Int)
-
 object Lan {
     /** Adresse IPv4 locale à communiquer à l'autre joueur (Wi-Fi ou partage de connexion). */
     fun localIp(): String? = try {
@@ -47,7 +44,7 @@ object Lan {
     }
 }
 
-/** Annonce et recherche de parties sur le réseau local (mDNS, via NsdManager). */
+/** Annonce ce téléphone et cherche ceux du réseau qui ont l'app ouverte (mDNS, via NsdManager). */
 class Discovery(context: Context) {
     private val nsd = context.getSystemService(NsdManager::class.java)
     private val lock = context.applicationContext.getSystemService(WifiManager::class.java)
@@ -56,42 +53,34 @@ class Discovery(context: Context) {
     private var advert: NsdManager.RegistrationListener? = null
     private var search: SearchListener? = null
 
-    fun advertise(player: String, gameId: String, port: Int) {
-        stopAdvertising()
+    fun start(me: Identity, port: Int, onChange: (List<LanPlayer>) -> Unit) {
+        stop()
+        runCatching { lock.acquire() }
         val info = NsdServiceInfo().apply {
-            serviceName = "JeuxA2 $player"
+            serviceName = "JeuxA2-${me.id.take(12)}"
             serviceType = TYPE
             setPort(port)
-            setAttribute("game", gameId)
-            setAttribute("player", player)
+            setAttribute("id", me.id)
+            setAttribute("name", me.name)
+            setAttribute("avatar", me.avatar)
             // Secours : certains téléphones ne renvoient qu'une adresse IPv6 inutilisable.
             Lan.localIp()?.let { setAttribute("ip", it) }
         }
-        val listener = object : NsdManager.RegistrationListener {
+        // En cas d'échec, il reste l'adresse IP à saisir.
+        val registration = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(i: NsdServiceInfo) = Unit
             override fun onServiceUnregistered(i: NsdServiceInfo) = Unit
             override fun onRegistrationFailed(i: NsdServiceInfo, code: Int) = Unit
             override fun onUnregistrationFailed(i: NsdServiceInfo, code: Int) = Unit
         }
-        // En cas d'échec, la connexion par adresse IP reste possible.
-        runCatching { nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }
-            .onSuccess { advert = listener }
+        runCatching { nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, registration) }.onSuccess { advert = registration }
+        val listener = SearchListener(me.id, onChange)
+        runCatching { nsd.discoverServices(TYPE, NsdManager.PROTOCOL_DNS_SD, listener) }.onSuccess { search = listener }
     }
 
-    fun stopAdvertising() {
+    fun stop() {
         advert?.let { runCatching { nsd.unregisterService(it) } }
         advert = null
-    }
-
-    fun search(onChange: (List<FoundGame>) -> Unit) {
-        stopSearch()
-        runCatching { lock.acquire() }
-        val listener = SearchListener(onChange)
-        runCatching { nsd.discoverServices(TYPE, NsdManager.PROTOCOL_DNS_SD, listener) }
-            .onSuccess { search = listener }
-    }
-
-    fun stopSearch() {
         search?.let {
             it.active = false
             runCatching { nsd.stopServiceDiscovery(it) }
@@ -100,9 +89,9 @@ class Discovery(context: Context) {
         runCatching { if (lock.isHeld) lock.release() }
     }
 
-    private inner class SearchListener(val onChange: (List<FoundGame>) -> Unit) : NsdManager.DiscoveryListener {
+    private inner class SearchListener(val myId: String, val onChange: (List<LanPlayer>) -> Unit) : NsdManager.DiscoveryListener {
         @Volatile var active = true
-        private val found = linkedMapOf<String, FoundGame>()
+        private val found = linkedMapOf<String, LanPlayer>()
 
         // Android ne sait résoudre qu'un service à la fois : on fait la queue.
         private val queue = ArrayDeque<NsdServiceInfo>()
@@ -142,25 +131,23 @@ class Discovery(context: Context) {
         @Synchronized
         private fun done(info: NsdServiceInfo?) {
             resolving = false
-            info?.let(::toGame)?.let { found[it.key] = it; notifyChange() }
+            info?.let(::toPlayer)?.let { found[info.serviceName] = it; notifyChange() }
             next()
         }
 
-        private fun toGame(i: NsdServiceInfo): FoundGame? {
+        private fun toPlayer(i: NsdServiceInfo): LanPlayer? {
             fun attr(k: String) = i.attributes[k]?.toString(Charsets.UTF_8)
+            val id = attr("id")?.takeIf { it != myId } ?: return null
             @Suppress("DEPRECATION")
             val resolved = (i.host as? Inet4Address)?.hostAddress
-            return FoundGame(
-                key = i.serviceName,
-                player = attr("player") ?: i.serviceName,
-                gameId = attr("game") ?: return null,
-                host = resolved ?: attr("ip") ?: return null,
-                port = i.port,
+            return LanPlayer(
+                Peer(id, attr("name")?.take(20) ?: "?", attr("avatar") ?: ""), resolved ?: attr("ip") ?: return null, i.port,
             )
         }
 
         private fun notifyChange() {
-            if (active) onChange(found.values.toList())
+            // Un téléphone relancé peut rester annoncé deux fois un moment : on garde le plus récent.
+            if (active) onChange(found.values.reversed().distinctBy { it.peer.id })
         }
     }
 

@@ -6,8 +6,6 @@ local.properties
 *.iml
 *.apk
 
-# Clé de signature : ne JAMAIS la publier
-*.jks
-*.p12
-*.keystore
-*.b64
+# Configuration Firebase : passe par un secret GitHub
+google-services.json
+.env

@@ -1,11 +1,12 @@
 package com.kyzer.jeuxa2.net
 
+import com.kyzer.jeuxa2.core.Clock
 import org.json.JSONObject
 
 /** Où en est la connexion, vu de l'interface. */
 sealed interface SessionState {
     /** Hôte : on attend l'autre joueur. */
-    data class Waiting(val port: Int) : SessionState
+    data object Waiting : SessionState
 
     /** Invité : première connexion en cours. */
     data object Connecting : SessionState
@@ -14,8 +15,11 @@ sealed interface SessionState {
     data class Playing(
         val gameId: String,
         val opponent: String,
+        val opponentAvatar: String,
         val connected: Boolean,
         val view: JSONObject,
+        /** Null si les tours ne sont pas limités. */
+        val clock: Clock? = null,
         /** Contre le bot : ni réseau, ni sauvegarde, ni historique. */
         val solo: Boolean = false,
     ) : SessionState
@@ -28,7 +32,16 @@ sealed interface SessionState {
 interface Session {
     fun act(action: JSONObject)
     fun stop()
+
+    /** L'app passe à l'arrière-plan ou en revient. Sans effet en réseau : l'autre joueur attend. */
+    fun setPaused(paused: Boolean) = Unit
 }
 
+/** Un autre joueur. */
+data class Peer(val id: String, val name: String, val avatar: String)
+
 /** Qui je suis, envoyé à l'autre téléphone. */
-data class Identity(val id: String, val name: String, val version: Int)
+data class Identity(val id: String, val name: String, val avatar: String, val version: Int) {
+    /** Remplit un message avec mon identité. */
+    fun into(m: JSONObject): JSONObject = m.put("v", version).put("id", id).put("name", name).put("avatar", avatar)
+}

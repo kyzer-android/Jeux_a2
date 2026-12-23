@@ -1,12 +1,9 @@
 package com.kyzer.jeuxa2.ui
 
+import android.app.Activity
+import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -22,12 +19,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.kyzer.jeuxa2.AppViewModel
 import com.kyzer.jeuxa2.ginrami.GinRamiDef
 import com.kyzer.jeuxa2.ginrami.GinView
-import com.kyzer.jeuxa2.net.Lan
-import com.kyzer.jeuxa2.net.Protocol
 import com.kyzer.jeuxa2.net.SessionState
 
 @Composable
@@ -35,39 +32,28 @@ fun SessionScreen(vm: AppViewModel) {
     val state by vm.session.collectAsState()
     var confirmLeave by remember { mutableStateOf(false) }
     val leave = { if (state is SessionState.Playing) confirmLeave = true else vm.home() }
-
-    // L'écran reste allumé : une mise en veille couperait la connexion.
-    val view = LocalView.current
-    DisposableEffect(view) {
-        view.keepScreenOn = true
-        onDispose { view.keepScreenOn = false }
-    }
     BackHandler(onBack = leave)
 
     when (val s = state) {
-        null, SessionState.Connecting -> Message("Connexion…", vm::home) {
-            CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
-        }
-        is SessionState.Waiting -> Message("En attente de l'autre joueur", vm::home) {
-            Text("Sur son téléphone : Rejoindre une partie. La tienne doit apparaître dans la liste.")
-            val ip = remember { Lan.localIp() }
-            if (ip == null) {
-                Text(
-                    "Ce téléphone n'est connecté à aucun Wi-Fi. Connecte-le, ou active le partage de connexion, puis recommence.",
-                    color = MaterialTheme.colorScheme.error,
-                )
-            } else {
-                Text("Si elle n'apparaît pas, l'adresse à saisir est :", color = Palette.Discret)
-                Text(
-                    if (s.port == Protocol.PORT) ip else "$ip:${s.port}",
-                    style = MaterialTheme.typography.headlineMedium, color = Palette.Safran,
-                )
+        null, SessionState.Connecting, SessionState.Waiting -> Page {
+            Panel {
+                Text("Installation de la table…", style = MaterialTheme.typography.headlineMedium)
+                CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                GameButton("Annuler", Modifier.fillMaxWidth(), Tone.BLEU, onClick = vm::home)
             }
         }
-        is SessionState.Ended -> Message("Partie fermée", vm::home, "Retour") { Text(s.reason) }
-        is SessionState.Playing -> when (s.gameId) {
-            GinRamiDef.id -> GinTable(remember(s.view) { GinView.from(s.view) }, s.opponent, s.connected, vm::act, leave)
-            else -> Message("Jeu inconnu", vm::home, "Retour") { Text("Mets l'app à jour pour jouer à ce jeu.") }
+        is SessionState.Ended -> Page {
+            Panel {
+                Text("Partie fermée", style = MaterialTheme.typography.headlineMedium)
+                Text(s.reason)
+                GameButton("Retour", Modifier.fillMaxWidth(), onClick = vm::home)
+            }
+        }
+        is SessionState.Playing -> {
+            GameWindow()
+            when (s.gameId) {
+                GinRamiDef.id -> GinTable(remember(s.view) { GinView.from(s.view) }, s, vm, leave)
+            }
         }
     }
 
@@ -78,7 +64,7 @@ fun SessionScreen(vm: AppViewModel) {
             text = {
                 Text(
                     if ((state as? SessionState.Playing)?.solo == true) "Une partie contre le bot n'est pas gardée."
-                    else "Elle est gardée sur le téléphone de celui qui l'a créée. Il pourra la reprendre, et l'autre la rejoindre."
+                    else "Elle est gardée sur le téléphone de celui qui a invité. Il pourra la reprendre en invitant à nouveau le même joueur."
                 )
             },
             confirmButton = { TextButton({ confirmLeave = false; vm.home() }) { Text("Quitter") } },
@@ -87,13 +73,21 @@ fun SessionScreen(vm: AppViewModel) {
     }
 }
 
+/** Pendant une partie : paysage, plein écran, écran allumé (une mise en veille couperait la connexion). */
 @Composable
-private fun Message(title: String, onBack: () -> Unit, back: String = "Annuler", content: @Composable ColumnScope.() -> Unit) =
-    Column(
-        Modifier.fillMaxSize().padding(28.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-    ) {
-        Text(title, style = MaterialTheme.typography.headlineMedium)
-        content()
-        SecondButton(back, Modifier.fillMaxWidth(), onClick = onBack)
+private fun GameWindow() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val activity = view.context as Activity
+        val bars = WindowCompat.getInsetsController(activity.window, view)
+        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        view.keepScreenOn = true
+        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose {
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            view.keepScreenOn = false
+            bars.show(WindowInsetsCompat.Type.systemBars())
+        }
     }
+}
