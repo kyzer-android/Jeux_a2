@@ -85,7 +85,7 @@ fun JeuxTheme(content: @Composable () -> Unit) = MaterialTheme(
         onSurfaceVariant = Palette.Discret, outline = Palette.Discret, error = Palette.Alerte,
     ),
     typography = Typography(
-        displaySmall = text(34, 40, true), headlineMedium = text(26, 31, true), titleLarge = text(20, 25, true),
+        displaySmall = text(34, 40, true), headlineMedium = text(26, 31, true), headlineSmall = text(22, 27, true), titleLarge = text(20, 25, true),
         bodyLarge = text(16, 22), bodyMedium = text(14, 19), labelLarge = text(16, 20, true), bodySmall = text(13, 17), labelSmall = text(12, 16),
     ),
     content = content,
