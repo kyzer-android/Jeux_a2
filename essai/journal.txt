@@ -1,0 +1,57 @@
+== profil
+b'Performing Streamed Install\nSuccess\n'
+capture 1 profil
+capture 2 profil-rempli
+capture 3 accueil-portrait
+capture 4 accueil-paysage
+== solo
+capture 5 solo-portrait
+film distribution 1.6
+capture 6 table
+capture 7 table-pioche
+capture 8 resultat
+film frappe 107.8
+glisser ok
+== local
+capture 9 local
+voisin recoit who
+capture 10 local-joueur
+voisin recoit invite
+capture 11 invitation-envoyee
+capture 12 table-local
+capture 13 coupure
+capture 14 local-reprise
+voisin recoit invite
+reprise ok 23 23
+== enligne
+capture 15 serveur
+capture 16 refus
+capture 17 en-ligne
+capture 18 table-en-ligne
+== invite
+capture 19 invitation-recue
+capture 20 table-invite
+== maj
+capture 21 maj
+capture 22 maj-prete
+capture 23 maj-android
+ECHECS : 0
+--- serveur
+Jeux à 2 : port 47310, notifications inactives
+
+--- robot
+5-4ed0-4
+{"t":"relay","table":"05f6b896-70e0-4cd9-9e31-f8082aca98e8","m":{"t":"state","game":"gin-rami","host":"Mathieu","avatar":"chat","view":{"match":"6a959565-4ed0-4
+{"t":"relay","table":"05f6b896-70e0-4cd9-9e31-f8082aca98e8","m":{"t":"state","game":"gin-rami","host":"Mathieu","avatar":"chat","view":{"match":"6a959565-4ed0-4
+{"t":"relay","table":"05f6b896-70e0-4cd9-9e31-f8082aca98e8","m":{"t":"state","game":"gin-rami","host":"Mathieu","avatar":"chat","view":{"match":"6a959565-4ed0-4
+{"t":"relay","table":"05f6b896-70e0-4cd9-9e31-f8082aca98e8","m":{"t":"state","game":"gin-rami","host":"Mathieu","avatar":"chat","view":{"match":"6a959565-4ed0-4
+{"t":"relay","table":"05f6b896-70e0-4cd9-9e31-f8082aca98e8","m":{"t":"state","game":"gin-rami","host":"Mathieu","avatar":"chat","view":{"match":"6a959565-4ed0-4
+{"t":"welcome","push":false}
+{"t":"peer","table":"05f6b896-70e0-4cd9-9e31-f8082aca98e8","online":true}
+{"t":"relay","table":"05f6b896-70e0-4cd9-9e31-f8082aca98e8","m":{"t":"state","game":"gin-rami","host":"Mathieu","avatar":"chat","view":{"match":"6a959565-4ed0-4
+{"t":"table-end"}
+{"t":"invited","invite":"3f0fcf66-fad4-46ed-883a-786b03d30b34"}
+{"t":"start","table":"e1eee7e0-0073-4d29-84ab-5f1750d2a769","role":"host","game":"gin-rami","peer":{"id":"2a85d73f-2406-490b-88ad-ed2d258baa9c","name":"Mathieu"
+{"t":"relay","table":"e1eee7e0-0073-4d29-84ab-5f1750d2a769","m":{"t":"hello","v":1,"id":"2a85d73f-2406-490b-88ad-ed2d258baa9c","name":"Mathieu","avatar":"chat"}
+{"t":"table-end"}
+
