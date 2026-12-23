@@ -242,8 +242,8 @@ def maj():
     json.dump(dict(versionCode=999,versionName="1.999",sha256=hashlib.sha256(open(apk,"rb").read()).hexdigest()),open("server/app/version.json","w"))
     adb("shell","am","force-stop",PKG); start(); find("Mise à jour obligatoire",wait=40); shot("maj"); tap("Télécharger"); find("Prête à installer",wait=60); shot("maj-prete"); tap("Installer",exact=True); time.sleep(3); shot("maj-android")
 ko=0
-for nom,f in list(globals().items()):
-    if nom not in ("avant","profil","solo","local","fins","enligne","invite","maj"): continue
+for f in (avant,profil,solo,local,fins,enligne,invite,maj):
+    nom=f.__name__
     try: step(nom,f)
     except Exception: ko+=1; traceback.print_exc(); shot("ECHEC-"+nom); adb("shell","am","force-stop",PKG); start(); time.sleep(4)
 print("ECHECS :",ko); print("--- serveur\n"+open("/tmp/srv.log").read()[-1500:]); print("--- robot\n"+open("/tmp/robot.log").read()[-1500:])
