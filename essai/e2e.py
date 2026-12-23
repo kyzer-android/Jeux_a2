@@ -110,24 +110,38 @@ def profil():
     adb("shell","settings","put","secure","immersive_mode_confirmations","confirmed"); print(adb("install","-r",apk)); start(); find("Crée ton joueur",wait=60); shot("profil")
     field("Ton prénom","Mathieu"); tap("chat",exact=True); shot("profil-rempli"); tap("C'est parti"); find("Jouer en local"); shot("accueil-portrait")
     rotate(1); shot("accueil-paysage"); 
+def echelle(v):
+    for k in ("window_animation_scale","transition_animation_scale","animator_duration_scale"): adb("shell","settings","put","global",k,v)
+class Film:
+    """Filme en continu par morceaux, puis sort une planche d'images autour d'un instant."""
+    def __init__(s): s.on=True; s.parts=[]; s.t=threading.Thread(target=s.run,daemon=True); s.t.start(); time.sleep(1.5)
+    def run(s):
+        while s.on:
+            f=f"/sdcard/f{len(s.parts)}.mp4"; s.parts.append((time.time()+.4,f)); s.p=subprocess.Popen(["adb","shell","screenrecord","--size","1200x540","--bit-rate","6000000","--time-limit","170",f]); s.p.wait()
+    def stop(s): s.on=False; adb("shell","pkill","-2","screenrecord"); s.t.join(10); time.sleep(1.5)
+    def planche(s,name,t0,d,fps,cols):
+        for n_,(a,f) in enumerate(s.parts):
+            fin=s.parts[n_+1][0] if n_+1<len(s.parts) else 1e12
+            if a<=t0<fin:
+                adb("pull",f,"/tmp/f.mp4"); print("film",name,round(t0-a,1),flush=True)
+                subprocess.run(["ffmpeg","-v","error","-y","-ss",str(max(0,t0-a)),"-t",str(d),"-i","/tmp/f.mp4","-vf",f"fps={fps},scale=600:-1,tile={cols}x{-(-int(d*fps)//cols)}:padding=4","-frames:v","1",f"essai/film-{name}.png"])
 def solo():
-    rotate(0); tap("Contre le bot"); find("Temps par tour"); shot("solo-portrait"); tap("Sans limite"); tap("Jouer",exact=True); find("Points morts"); time.sleep(1.5); shot("table-sans-chrono")
-    end=time.time()+420; r=0
+    rotate(0); tap("Contre le bot"); find("Temps par tour"); tap("50",exact=True); tap("Sans limite"); shot("solo-portrait"); echelle("1"); film=Film(); t=time.time(); tap("Jouer",exact=True); time.sleep(9); film.stop(); film.planche("distribution",t+.5,8,3,4); shot("table")
+    film=Film(); end=time.time()+500; r=0; fin=None
     while time.time()<end:
-        s=move()
-        if s=="pioche" and r==0: r=1; time.sleep(1); shot("table-pioche"); h=hand(); adb("shell","input","tap",str(h[-1][1][0]+30),str(h[-1][1][1]+90)); time.sleep(.6); shot("table-choisie"); adb("shell","input","tap",str(h[-1][1][0]+30),str(h[-1][1][1]+90)); time.sleep(.4)
-        if s=="fin": break
-    find("Main suivante",wait=5); shot("resultat"); tap("Main suivante"); find("Points morts"); time.sleep(1)
-    tap("Menu",exact=True); shot("menu"); tap("Reprendre",exact=True)
-    # glisser une carte vers le tapis pour la rejeter
-    end=time.time()+60
+        st=move()
+        if st=="pioche" and r==0: r=1; time.sleep(1); shot("table-pioche")
+        if st=="fin": fin=time.time(); break
+    find("Main suivante",wait=5); time.sleep(1.5); film.stop(); shot("resultat"); film.planche("frappe",fin-19,19.5,2,5); echelle("0"); tap("Main suivante"); find("Points morts"); time.sleep(1)
+    tap("Menu",exact=True); tap("Reprendre",exact=True)
+    end=time.time()+90
     while time.time()<end:
         if seek("Rejette une carte",True):
             h=hand(); b=h[2][1]; adb("shell","input","swipe",str(b[0]+30),str(b[1]+90),str(b[0]+60),str(b[1]-300),"500"); time.sleep(1.2)
             assert len(hand())==10,"glisser rate"; print("glisser ok"); break
         move()
     else: raise AssertionError("jamais eu a rejeter")
-    adb("shell","input","keyevent","4"); tap("Quitter",exact=True); find("Jouer en local")
+    adb("shell","input","keyevent","4"); tap("Quitter",exact=True); find("Jouer en local"); tap("Contre le bot"); tap("60 s",exact=True); tap("Retour",exact=True)
 def local():
     tap("Jouer en local"); find("Recherche"); shot("local"); tap("Il n'apparaît pas"); field("Adresse de l'autre téléphone","10.0.2.2"); tap("Chercher",exact=True); find("Louise"); shot("local-joueur")
     tap("Inviter",exact=True); find("Invitation envoyée"); shot("invitation-envoyee"); find("Points morts"); time.sleep(1); shot("table-local")
@@ -145,7 +159,7 @@ def enligne():
     adb("shell","input","keyevent","4"); tap("Quitter",exact=True); find("Jouer en local"); cmd("oublie")
 def invite():
     moi=[k for k in json.load(open("/tmp/jeux/joueurs.json")) if k!="robot-en-ligne"][0]
-    cmd("invite "+moi); find("t'invite"); shot("invitation-recue"); tap("Jouer",exact=True); find("Points morts"); time.sleep(1.5); shot("table-invite"); find("67 pts")
+    cmd("invite "+moi); find("t'invite"); shot("invitation-recue"); tap("Jouer",exact=True); find("Points morts"); time.sleep(1.5); shot("table-invite"); find("67 points")
     adb("shell","input","keyevent","4"); tap("Quitter",exact=True); find("Jouer en local")
 def maj():
     os.makedirs("server/app",exist_ok=True); shutil.copy(apk,"server/app/jeux-a2.apk"); import hashlib
