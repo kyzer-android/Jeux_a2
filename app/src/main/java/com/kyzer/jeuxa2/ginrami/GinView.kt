@@ -51,6 +51,9 @@ data class GinView(
     val canPass get() = myTurn && phase == Phase.OFFER
     val canDiscard get() = myTurn && phase == Phase.DISCARD
 
+    /** Score de [player] avant les points de la manche qui vient de finir : ils ne comptent qu'une fois comptés à l'écran. */
+    fun scoreBefore(player: Int) = scores[player] - if (result?.winner == player) result.points else 0
+
     companion object {
         fun from(j: JSONObject) = GinView(
             match = j.getString("match"),

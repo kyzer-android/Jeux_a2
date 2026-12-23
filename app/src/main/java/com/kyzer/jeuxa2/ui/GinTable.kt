@@ -39,13 +39,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -86,6 +85,7 @@ import com.kyzer.jeuxa2.AppViewModel
 import com.kyzer.jeuxa2.core.Clock
 import com.kyzer.jeuxa2.core.Sfx
 import com.kyzer.jeuxa2.ginrami.GinRamiDef
+import com.kyzer.jeuxa2.ginrami.GinResult
 import com.kyzer.jeuxa2.ginrami.GinRules
 import com.kyzer.jeuxa2.ginrami.GinView
 import com.kyzer.jeuxa2.ginrami.Melds
@@ -100,18 +100,24 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 // Positions sur la scène de 844 x 390 (coin haut gauche des cartes). Les piles tombent sur les deux anneaux du tapis.
-private val STOCK = Offset(341f, 134f)
-private val DISCARD = Offset(431f, 134f)
+internal val STOCK = Offset(341f, 134f)
+internal val DISCARD = Offset(431f, 134f)
 private val OPPONENT = Offset(386f, 40f)
-private const val PILE_W = 72f
-private const val PILE_H = 102f
-private const val HAND_W = 84f
-private const val HAND_H = 119f
+internal const val PILE_W = 72f
+internal const val PILE_H = 102f
+internal const val HAND_W = 84f
+internal const val HAND_H = 119f
 
 /** Emplacement et inclinaison de la carte [i] d'une main de [n] cartes tenue en éventail. */
-private fun slot(i: Int, n: Int): Pair<Offset, Float> {
+internal fun slot(i: Int, n: Int): Pair<Offset, Float> {
     val o = i - (n - 1) / 2f
     return Offset(430f + o * 47f - HAND_W / 2, 264f + o * o * .75f) to o * 1.7f
+}
+
+/** Place de la carte [i] parmi les [n] de l'adversaire : (coin haut gauche, inclinaison). */
+internal fun opponentSlot(i: Int, n: Int): Pair<Offset, Float> {
+    val o = i - (n - 1) / 2f
+    return Offset(405f + o * 14f, 68f - abs(o) * 1.1f) to -o * 2.4f
 }
 
 internal val Embossed = TextStyle(
@@ -130,7 +136,8 @@ fun GinTable(v: GinView, s: SessionState.Playing, vm: AppViewModel, onLeave: () 
     LaunchedEffect(over) {
         if (over && !showResult) {
             if (v.result?.type != "void") fx.play(Sfx.KNOCK)
-            delay(900)
+            // Le temps de lire l'annonce et de voir la carte rejetée se poser.
+            delay(if (v.result?.type == "void") 900L else 1_700L)
         }
         showResult = over
     }
@@ -138,6 +145,8 @@ fun GinTable(v: GinView, s: SessionState.Playing, vm: AppViewModel, onLeave: () 
         if (v.eventType in listOf("take", "stock", "discard")) fx.play(Sfx.CARD)
     }
     val deal = rememberDeal(v, fx)
+    // Ordre choisi par le joueur. Purement local : l'autre n'en sait rien.
+    val order = remember(deal) { mutableStateOf(if (deal.done) sortByMelds(v.hand) else v.hand) }
     val playing = v.myTurn && !over && deal.done
     LaunchedEffect(playing) {
         if (playing) {
@@ -147,13 +156,14 @@ fun GinTable(v: GinView, s: SessionState.Playing, vm: AppViewModel, onLeave: () 
     }
 
     if (showResult && v.result != null) {
-        Showdown(v, v.result, s, fx, myAvatar, onReady = { vm.act("ready") }, onLeave = onLeave)
+        Showdown(v, v.result, s, fx, myAvatar, order.value, onReady = { vm.act("ready") }, onLeave = onLeave)
         return
     }
     Stage {
-        TableTop(v, s, vm, deal)
-        PlayerPlate(s.opponent, s.opponentAvatar, v.scores[1 - v.me], v.target, active = deal.done && !v.myTurn, Modifier.offset(350.dp, 4.dp), wide = true)
-        PlayerPlate("Toi", myAvatar, v.scores[v.me], v.target, active = deal.done && v.myTurn, Modifier.offset(14.dp, 284.dp), wide = false)
+        TableTop(v, s, vm, deal, order)
+        if (over && v.result != null && v.result.type != "void") KnockBanner(v, v.result, s.opponent)
+        PlayerPlate(s.opponent, s.opponentAvatar, v.scoreBefore(1 - v.me), v.target, active = deal.done && !v.myTurn, Modifier.offset(350.dp, 4.dp), wide = true)
+        PlayerPlate("Toi", myAvatar, v.scoreBefore(v.me), v.target, active = deal.done && v.myTurn, Modifier.offset(14.dp, 284.dp), wide = false)
 
         GameButton("Menu", Modifier.offset(14.dp, 12.dp).zIndex(36f), Tone.BLEU, minHeight = 44.dp, fontSize = 15.sp, padding = 14.dp) { menu = true }
         if (!s.connected) {
@@ -172,6 +182,18 @@ fun GinTable(v: GinView, s: SessionState.Playing, vm: AppViewModel, onLeave: () 
 
 // ---------------------------------------------------------------- Tapis, piles et main
 
+/** Annonce de la frappe, en grand, au moment où elle se produit. */
+@Composable
+private fun KnockBanner(v: GinView, r: GinResult, opponent: String) {
+    val pop = remember { Animatable(.4f) }
+    LaunchedEffect(Unit) { pop.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow)) }
+    val mine = r.knocker == v.me
+    val text = if (r.type == "gin") (if (mine) "Gin !" else "Gin de $opponent !") else if (mine) "Tu frappes !" else "$opponent frappe !"
+    Box(Modifier.offset(122.dp, 204.dp).size(600.dp, 60.dp).zIndex(37f), contentAlignment = Alignment.Center) {
+        PointsText(text, 46f, Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }, color = Color(0xFFFFE08A))
+    }
+}
+
 /** Position animée d'une carte de ma main. */
 private class Pose(start: Offset, faceUp: Boolean) {
     val at = Animatable(start, Offset.VectorConverter)
@@ -179,15 +201,17 @@ private class Pose(start: Offset, faceUp: Boolean) {
     var dealt by mutableStateOf(false)
 }
 
+/** Une carte de ma main au moment où elle part vers la défausse : centre, inclinaison et taille, pour repartir de là. */
+private class Launch(val center: Offset, val tilt: Float, val zoom: Float)
+
 /** Une carte tenue par le doigt : une des miennes, ou le dessus d'une pile ([card] null pour le talon). */
 private class Held(val card: Int?, val pile: Boolean, start: Offset) {
     var at by mutableStateOf(start)
 }
 
 @Composable
-private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewModel, deal: Deal) {
-    // Ordre choisi par le joueur. Purement local : l'autre n'en sait rien.
-    var order by remember(deal) { mutableStateOf(if (deal.done) sortByMelds(v.hand) else v.hand) }
+private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewModel, deal: Deal, arranged: MutableState<List<Int>>) {
+    var order by arranged
     // Les cartes arrivent dans l'ordre de la distribution, puis la main se range.
     LaunchedEffect(deal.done) { if (deal.done && deal.animated) order = sortByMelds(v.hand) }
     var bySuit by remember { mutableStateOf(false) }
@@ -208,14 +232,20 @@ private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewMo
     val picked = selected?.takeIf { it in v.hand && it != v.taken && v.canDiscard }
     val best = remember(v.hand) { Melds.best(v.hand) }
     val groups = remember(hand) { Melds.arranged(hand).map { hand.slice(it) } }
-    val poses = remember(deal) { mutableStateMapOf<Int, Pose>() }
+    // Les positions appartiennent à la table, pas aux cartes affichées : changer de place dans la main ne les perd pas.
+    val poses = remember(deal) { mutableMapOf<Int, Pose>() }
+    LaunchedEffect(v.hand) { poses.keys.retainAll(v.hand.toSet()) }
     val scope = rememberCoroutineScope()
 
     /** Point de départ d'une carte que je rejette. */
-    val positions = remember { mutableMapOf<Int, Offset>() }
+    val launches = remember { mutableMapOf<Int, Launch>() }
+    fun launchFromHand(card: Int) {
+        val at = poses[card]?.at?.value ?: return
+        launches[card] = Launch(at + Offset(HAND_W / 2, HAND_H / 2), slot(hand.indexOf(card), hand.size).second, HAND_W / PILE_W)
+    }
 
     OpponentHand(v.oppCount, deal)
-    Piles(v, deal, positions, lifted = held?.takeIf { it.pile })
+    Piles(v, deal, launches, lifted = held?.takeIf { it.pile })
     OpponentFlight(v)
 
     // À gauche, le chrono et la consigne ; à droite, les points morts.
@@ -234,10 +264,13 @@ private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewMo
     }
 
     hand.forEachIndexed { i, card ->
-        if (deal.reached(v, i, mine = true)) key(v.match, v.handNo, card) {
-            val pose = remember { Pose(landing?.second ?: if (card == v.taken) DISCARD else STOCK, faceUp = card == v.taken).also { poses[card] = it } }
-            DisposableEffect(Unit) { onDispose { poses.remove(card) } }
-            HandCard(card, i, hand.size, pose, held?.takeIf { !it.pile && it.card == card }, card == picked, card == v.drawn, served = !deal.done)
+        // La clé doit envelopper tout le reste : c'est elle qui permet à une carte de changer de place sans être recréée.
+        key(v.match, v.handNo, card) {
+            if (deal.reached(v, i, mine = true)) HandCard(
+                card, i, hand.size,
+                poses.getOrPut(card) { Pose(landing?.second ?: if (card == v.taken) DISCARD else STOCK, faceUp = card == v.taken) },
+                held?.takeIf { !it.pile && it.card == card }, card == picked, card == v.drawn, served = !deal.done,
+            )
         }
     }
     if (deal.done) MeldGlow(groups, hand, poses, held?.takeIf { !it.pile })
@@ -260,7 +293,7 @@ private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewMo
             vm.act(if (stock) "stock" else "take")
         },
         onThrow = { card, at ->
-            positions[card] = at
+            launches[card] = Launch(at + Offset(HAND_W / 2, HAND_H * .47f), 0f, HELD_ZOOM * HAND_W / PILE_W)
             selected = null
             scope.launch {
                 poses[card]?.at?.snapTo(at)
@@ -300,12 +333,12 @@ private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewMo
                     val dead = remember(chosen, v.hand) { Melds.best(v.hand - chosen).deadwood }
                     ActionButton(if (dead == 0) "Gin !" else "Frapper", Glow.FEU, w, if (dead == 0) null else "à $dead ${if (dead > 1) "points" else "point"}") {
                         selected = null
-                        positions[chosen] = poses[chosen]?.at?.value ?: DISCARD
+                        launchFromHand(chosen)
                         vm.act("knock", chosen)
                     }
                 }
                 if (picked != null) ActionButton("Rejeter", Glow.ROSE, w) {
-                    positions[picked] = poses[picked]?.at?.value ?: DISCARD
+                    launchFromHand(picked)
                     selected = null
                     vm.act("discard", picked)
                 }
@@ -385,6 +418,9 @@ private fun HandGestures(
     )
 }
 
+/** Agrandissement d'une carte tenue par le doigt. */
+private const val HELD_ZOOM = 1.06f
+
 /** Au-dessus de cette ligne, une carte de ma main lâchée est rejetée. */
 private const val THROW_Y = 196f
 
@@ -418,6 +454,8 @@ private fun MeldGlow(groups: List<List<Int>>, hand: List<Int>, poses: Map<Int, P
         groups.forEachIndexed { g, cards ->
             // Tant qu'une carte du groupe est au bout du doigt, on ne l'entoure pas.
             if (held != null && held.card in cards) return@forEachIndexed
+            // Ni tant qu'elles rejoignent leur place : le contour s'allume quand le groupe est formé.
+            if (cards.any { c -> ((poses[c] ?: return@forEachIndexed).at.value - slot(hand.indexOf(c), hand.size).first).getDistance() > 30f }) return@forEachIndexed
             val color = Palette.Combinaisons[g % Palette.Combinaisons.size]
             val outline = Path()
             for (card in cards) outline.op(outline, shape(card, hand, poses, u) ?: return@forEachIndexed, PathOperation.Union)
@@ -483,14 +521,14 @@ private fun jitter(i: Int, beat: Int): Float {
 }
 
 /** Couche des cartes posées à plat : légèrement couchées, dans la perspective de la table. */
-private fun Modifier.onFelt(rotation: Float = 0f) = graphicsLayer {
-    rotationX = 22f
+internal fun Modifier.onFelt(rotation: Float = 0f, pitch: Float = 22f) = graphicsLayer {
+    rotationX = pitch
     rotationZ = rotation
     cameraDistance = 14f * density
 }
 
 @Composable
-private fun Piles(v: GinView, deal: Deal, positions: Map<Int, Offset>, lifted: Held?) {
+private fun Piles(v: GinView, deal: Deal, launches: Map<Int, Launch>, lifted: Held?) {
     val glow = rememberInfiniteTransition(label = "halo").animateFloat(.35f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "halo")
     val halo = Palette.Or.copy(alpha = glow.value)
     val size = Modifier.size(PILE_W.dp, PILE_H.dp)
@@ -507,26 +545,37 @@ private fun Piles(v: GinView, deal: Deal, positions: Map<Int, Offset>, lifted: H
         PointsText("$left", 24f)
     }
 
+    // Dernière carte déjà posée : la soulever puis la relâcher ne doit pas rejouer son arrivée.
+    val landed = remember { intArrayOf(-1) }
     Box(Modifier.offset(DISCARD.x.dp, DISCARD.y.dp)) {
         v.under?.let { CardFace(it, size.onFelt(-6f)) } ?: Spacer(size)
         v.top?.takeIf { deal.turned && lifted?.card != it }?.let { top ->
             key(v.handNo, top) {
-                val thrown = v.eventType == "discard" && v.eventCard == top
+                val thrown = (v.eventType == "discard" || v.eventType == "knock") && v.eventCard == top
                 // Première carte de la manche : elle vient du talon et se retourne.
                 val turned = v.eventType == "deal" && deal.animated
-                val from = if (turned) STOCK else if (!thrown) DISCARD else if (v.eventWho == v.me) positions[top] ?: DISCARD else OPPONENT
-                val move = remember { Animatable(if (thrown || turned) 1f else 0f) }
-                LaunchedEffect(Unit) { move.animateTo(0f, tween(if (turned) 420 else 330)) }
+                // La carte repart exactement comme elle était tenue, puis se redresse et se couche sur le tapis.
+                val center = Offset(PILE_W / 2, PILE_H / 2)
+                val from = remember {
+                    if (turned) Launch(STOCK + center, 3f, 1.15f)
+                    else if (thrown && v.eventWho != v.me) Launch(OPPONENT + center, 0f, .5f)
+                    else launches[top] ?: Launch(DISCARD + center, 3f, 1f)
+                }
+                val move = remember { Animatable(if ((thrown || turned) && landed[0] != v.handNo * 100 + top) 1f else 0f) }
+                LaunchedEffect(Unit) {
+                    move.animateTo(0f, tween(if (turned) 420 else 330))
+                    landed[0] = v.handNo * 100 + top
+                }
                 val hidden = turned && move.value > .5f
                 val pose = size.graphicsLayer {
-                        translationX = (from.x - DISCARD.x) * move.value * density
-                        translationY = (from.y - DISCARD.y) * move.value * density
-                        val zoom = 1f + move.value * .15f
+                        translationX = (from.center.x - DISCARD.x - center.x) * move.value * density
+                        translationY = (from.center.y - DISCARD.y - center.y) * move.value * density
+                        val zoom = 1f + move.value * (from.zoom - 1f)
                         scaleX = zoom
                         scaleY = zoom
                         if (turned) rotationY = if (hidden) (1f - move.value) * 180f else move.value * -180f
                         cameraDistance = 16f * density
-                    }.onFelt(3f + move.value * 25f)
+                    }.onFelt(3f + move.value * (from.tilt - 3f), pitch = 22f * (1f - move.value))
                 if (hidden) CardBack(pose) else CardFace(top, pose, border = if (v.canTake && deal.done) halo else null)
             }
         }
@@ -535,23 +584,24 @@ private fun Piles(v: GinView, deal: Deal, positions: Map<Int, Offset>, lifted: H
 
 @Composable
 private fun OpponentHand(count: Int, deal: Deal) = repeat(count) { i ->
-    if (deal.reached(i)) key(deal, i) {
-        val o = i - (count - 1) / 2f
-        val x = 405f + o * 14f
-        val y = 68f - abs(o) * 1.1f
-        // 1 = sur le talon, 0 = dans sa main.
-        val move = remember { Animatable(if (deal.done) 0f else 1f) }
-        LaunchedEffect(Unit) { move.animateTo(0f, tween(380)) }
-        CardBack(
-            Modifier.offset(x.dp, y.dp).size(34.dp, 48.dp).graphicsLayer {
-                translationX = (STOCK.x + PILE_W / 2 - 17f - x) * move.value * density
-                translationY = (STOCK.y + PILE_H / 2 - 24f - y) * move.value * density
-                scaleX = 1f + move.value
-                scaleY = 1f + move.value
-                rotationZ = -o * 2.4f * (1f - move.value)
-            }
-        )
-    }
+    key(deal, i) { if (deal.reached(i)) OpponentCard(i, count, deal) }
+}
+
+@Composable
+private fun OpponentCard(i: Int, count: Int, deal: Deal) {
+    val (place, tilt) = opponentSlot(i, count)
+    // 1 = sur le talon, 0 = dans sa main.
+    val move = remember { Animatable(if (deal.done) 0f else 1f) }
+    LaunchedEffect(Unit) { move.animateTo(0f, tween(380)) }
+    CardBack(
+        Modifier.offset(place.x.dp, place.y.dp).size(34.dp, 48.dp).graphicsLayer {
+            translationX = (STOCK.x + PILE_W / 2 - 17f - place.x) * move.value * density
+            translationY = (STOCK.y + PILE_H / 2 - 24f - place.y) * move.value * density
+            scaleX = 1f + move.value
+            scaleY = 1f + move.value
+            rotationZ = tilt * (1f - move.value)
+        }
+    )
 }
 
 /** Carte que l'adversaire vient de prendre : elle vole vers sa main (face visible si elle vient de la défausse). */
@@ -587,15 +637,20 @@ private fun HandCard(
     val target = if (selected) place - Offset(0f, 22f) else place
     val angle by animateFloatAsState(if (pose.dealt && held == null) tilt else 0f, label = "inclinaison")
 
+    // Le retournement vit à part : ranger la main pendant qu'une carte arrive ne doit pas l'arrêter à mi-course.
+    LaunchedEffect(pose) {
+        if (pose.flip.value > 0f) {
+            if (served) delay(140)
+            pose.flip.animateTo(0f, tween(if (served) 260 else 300))
+        }
+    }
     LaunchedEffect(target) {
         if (!pose.dealt) {
             pose.dealt = true
             if (served) {
-                launch { delay(140); pose.flip.animateTo(0f, tween(260)) }
                 pose.at.animateTo(target, tween(400))
                 return@LaunchedEffect
             }
-            launch { pose.flip.animateTo(0f, tween(300)) }
         }
         pose.at.animateTo(target, spring(dampingRatio = .82f, stiffness = Spring.StiffnessMediumLow))
     }
@@ -608,7 +663,7 @@ private fun HandCard(
             rotationZ = angle
             rotationY = pose.flip.value
             cameraDistance = 16f * density
-            val lift = if (held != null) 1.06f else 1f
+            val lift = if (held != null) HELD_ZOOM else 1f
             scaleX = lift
             scaleY = lift
         }
@@ -635,7 +690,7 @@ private fun lastMove(v: GinView, opponent: String): String? {
         "pass" -> if (mine) "Tu as passé" else "$opponent a passé"
         "take" -> if (mine) "Tu as pris : $card" else "$opponent a pris : $card"
         "stock" -> if (mine) v.drawn?.let { "Tu as pioché : ${it.cardName}" } else "$opponent a pioché"
-        "discard" -> if (mine) "Tu as rejeté : $card" else "$opponent a rejeté : $card"
+        "discard", "knock" -> if (mine) "Tu as rejeté : $card" else "$opponent a rejeté : $card"
         else -> null
     }
     return if (v.eventAuto && text != null) "Temps écoulé. $text" else text

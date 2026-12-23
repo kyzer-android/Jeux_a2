@@ -117,14 +117,14 @@ private const val SCENE_H = 620f
 
 /** Affiche le décor plein écran et, au centre, une scène de 844 x 390 agrandie pour remplir l'écran. */
 @Composable
-fun Stage(veil: Brush? = null, content: @Composable BoxScope.() -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+fun Stage(veil: Brush? = null, veilAlpha: () -> Float = { 1f }, content: @Composable BoxScope.() -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val scale = minOf(constraints.maxWidth / STAGE_W.toFloat(), constraints.maxHeight / STAGE_H.toFloat())
     val scene = painterResource(R.drawable.table)
     Canvas(Modifier.fillMaxSize()) {
         val k = maxOf(scale, size.width / SCENE_W, size.height / SCENE_H)
         val s = Size(SCENE_W * k, SCENE_H * k)
         translate((size.width - s.width) / 2, (size.height - s.height) / 2) { with(scene) { draw(s) } }
-        veil?.let { drawRect(it) }
+        veil?.let { drawRect(it, alpha = veilAlpha()) }
     }
     CompositionLocalProvider(LocalDensity provides Density(scale, 1f)) {
         Box(Modifier.align(Alignment.Center).requiredSize(STAGE_W.dp, STAGE_H.dp), content = content)

@@ -72,8 +72,13 @@ private class Lane(val zones: List<Zone>, val step: Float, val y: Float) {
     fun place(zone: Int, index: Int) = Offset(zones[zone].x + PAD + index * step, y + PAD)
 }
 
-/** Une carte et son trajet, de la main du joueur à sa case. */
-private class Move(val card: Int, val mine: Boolean, val from: Offset, val to: Offset, val stage: Int)
+/**
+ * Une carte et son trajet : de sa place dans l'éventail ([hand], [tilt], [size] par rapport à une carte posée)
+ * à sa place d'attente [from], puis à sa case [to]. [rank] est sa place dans la main.
+ */
+private class Move(
+    val card: Int, val mine: Boolean, val hand: Offset, val tilt: Float, val size: Float, val rank: Int, val from: Offset, val to: Offset, val stage: Int,
+)
 
 private fun lane(melds: List<List<Int>>, extra: List<Int>, dead: Int, y: Float): Lane {
     val sizes = melds.indices.map { melds[it].size + (extra.getOrNull(it) ?: 0) } + listOfNotNull(dead.takeIf { it > 0 })
@@ -100,7 +105,9 @@ private enum class Calc { NONE, DIFFERENCE, BONUS, TOTAL, FLYING, COUNTED }
  */
 @Composable
 fun Showdown(
-    v: GinView, r: GinResult, s: SessionState.Playing, fx: Effects, myAvatar: String, onReady: () -> Unit, onLeave: () -> Unit,
+    v: GinView, r: GinResult, s: SessionState.Playing, fx: Effects, myAvatar: String,
+    /** Mes cartes, dans l'ordre où je les tenais. */
+    order: List<Int>, onReady: () -> Unit, onLeave: () -> Unit,
 ) {
     val void = r.type == "void"
     val iKnocked = r.knocker == v.me
@@ -109,7 +116,11 @@ fun Showdown(
         lane(r.knockerMelds, r.knockerMelds.indices.map { m -> targets.count { it == m } }, r.knockerRest.size, if (iKnocked) MY_Y else OPP_Y)
     }
     val defenderLane = remember(r) { lane(r.defenderMelds, emptyList(), r.defenderRest.size, if (iKnocked) OPP_Y else MY_Y) }
-    val moves = remember(r) { if (void) emptyList() else plan(r, targets, knockerLane, defenderLane, iKnocked) }
+    val moves = remember(r) { if (void) emptyList() else plan(r, targets, knockerLane, defenderLane, iKnocked, order) }
+
+    // Passage de la table de jeu à la pose : les mains se rangent, les piles s'effacent, le décor s'assombrit.
+    val enter = remember(r) { Animatable(if (void) 1f else 0f) }
+    LaunchedEffect(r) { enter.animateTo(1f, tween(600, easing = FastOutSlowInEasing)) }
 
     var placed by remember(r) { mutableIntStateOf(0) }
     var stage by remember(r) { mutableIntStateOf(-1) }
@@ -122,7 +133,7 @@ fun Showdown(
     LaunchedEffect(r) {
         if (void) return@LaunchedEffect
         suspend fun pause(ms: Long) = delay(if (fast) ms / 5 else ms)
-        pause(700)
+        pause(900)
         for (m in moves) {
             if (m.stage != stage) {
                 stage = m.stage
@@ -162,23 +173,28 @@ fun Showdown(
     /** Le score du vainqueur ne monte qu'à l'arrivée des points sur sa barre. */
     @Composable
     fun score(player: Int): Int {
-        val old = v.scores[player] - if (player == r.winner) r.points else 0
+        val old = v.scoreBefore(player)
         val shown by animateIntAsState(if (calc == Calc.COUNTED || finished) v.scores[player] else old, tween(if (fast) 200 else 900), label = "score")
         return shown
     }
 
-    Stage(veil = Brush.verticalGradient(listOf(Color(0x55061524), Color(0x33061524), Color(0x66061524)))) {
+    Stage(veil = Brush.verticalGradient(listOf(Color(0x55061524), Color(0x33061524), Color(0x66061524))), veilAlpha = { enter.value }) {
         val counted = calc == Calc.COUNTED || finished
         PlayerPlate(s.opponent, s.opponentAvatar, score(1 - v.me), v.target, active = counted && r.winner == 1 - v.me, Modifier.offset(350.dp, 4.dp), wide = true)
         PlayerPlate("Toi", myAvatar, score(v.me), v.target, active = counted && r.winner == v.me, Modifier.offset(14.dp, 284.dp), wide = false)
 
+        if (enter.value < 1f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - enter.value }) {
+            val pile = Modifier.size(PILE_W.dp, PILE_H.dp)
+            CardBack(Modifier.offset(STOCK.x.dp, STOCK.y.dp).then(pile).onFelt())
+            v.top?.let { CardFace(it, Modifier.offset(DISCARD.x.dp, DISCARD.y.dp).then(pile).onFelt(3f)) }
+        }
         if (!void) {
             // Les cases de chacun apparaissent quand c'est à lui de poser.
             Lanes(knockerLane, visible = stage >= 0)
             Lanes(defenderLane, visible = stage >= 2)
             if (stage >= 1) Counter(knockerLane, knockerCount)
             if (stage >= 4 || calc != Calc.NONE) Counter(defenderLane, defenderCount)
-            moves.forEachIndexed { i, m -> key(m.card) { MovingCard(m, i, placed > i, fast) } }
+            moves.forEachIndexed { i, m -> key(m.card) { MovingCard(m, i, placed > i, enter.value, fast) } }
         }
 
         Box(Modifier.offset(134.dp, 166.dp).size(636.dp, 56.dp).zIndex(40f), contentAlignment = Alignment.Center) {
@@ -225,15 +241,26 @@ fun Showdown(
 }
 
 /** Toutes les cartes, dans l'ordre où elles se posent. */
-private fun plan(r: GinResult, targets: List<Int>, knocker: Lane, defender: Lane, iKnocked: Boolean): List<Move> {
+private fun plan(r: GinResult, targets: List<Int>, knocker: Lane, defender: Lane, iKnocked: Boolean, order: List<Int>): List<Move> {
     val moves = mutableListOf<Move>()
-    var mineLeft = 0
     var oppLeft = 0
+    val all = (if (iKnocked) r.knockerMelds.flatten() + r.knockerRest else r.defenderMelds.flatten() + r.laidOff + r.defenderRest)
+    val mineOrder = order.filter { it in all }.let { it + (all - it.toSet()) }
+    val oppCount = if (iKnocked) r.defenderMelds.sumOf { it.size } + r.laidOff.size + r.defenderRest.size else r.knockerMelds.sumOf { it.size } + r.knockerRest.size
 
     // En attendant leur tour, mes cartes sont en bas de l'écran et celles de l'autre près de son avatar.
     fun add(card: Int, mine: Boolean, to: Offset, stage: Int) {
-        val from = if (mine) Offset(330f + 22f * mineLeft++, 328f) else Offset(560f + 12f * oppLeft++, 4f)
-        moves += Move(card, mine, from, to, stage)
+        if (mine) {
+            val i = mineOrder.indexOf(card)
+            val (at, tilt) = slot(i, mineOrder.size)
+            // Même milieu de bord bas que dans l'éventail : c'est autour de ce point que la carte tourne et rétrécit.
+            val hand = Offset(at.x + (HAND_W - CARD_W) / 2, at.y + HAND_H - CARD_H)
+            moves += Move(card, true, hand, tilt, HAND_W / CARD_W, i, Offset(330f + 22f * i, 328f), to, stage)
+        } else {
+            val i = oppLeft++
+            val (at, tilt) = opponentSlot(i, oppCount)
+            moves += Move(card, false, at, tilt, 34f / CARD_W, i, Offset(560f + 12f * i, 4f), to, stage)
+        }
     }
     r.knockerMelds.forEachIndexed { z, m -> m.forEachIndexed { i, c -> add(c, iKnocked, knocker.place(z, i), 0) } }
     r.knockerRest.sortedBy { it.rank }.forEachIndexed { i, c -> add(c, iKnocked, knocker.place(r.knockerMelds.size, i), 1) }
@@ -300,18 +327,21 @@ private fun Counter(lane: Lane, count: Int) {
 }
 
 @Composable
-private fun MovingCard(m: Move, order: Int, go: Boolean, fast: Boolean) {
+private fun MovingCard(m: Move, order: Int, go: Boolean, enter: Float, fast: Boolean) {
     val move = remember { Animatable(0f) }
     LaunchedEffect(go) { if (go) move.animateTo(1f, tween(if (fast) 120 else 380, easing = FastOutSlowInEasing)) }
     val t = move.value
     // Les cartes de l'autre attendent face cachée, en petit, et se retournent en vol.
     val hidden = !m.mine && t < .5f
-    val small = if (m.mine) 1f else .72f
-    val pose = Modifier.offset(m.from.x.dp, m.from.y.dp).zIndex(if (t in .01f..0.99f) 50f else 10f + order * .1f).size(CARD_W.dp, CARD_H.dp).graphicsLayer {
-        transformOrigin = TransformOrigin(0f, 0f)
-        translationX = (m.to.x - m.from.x) * t * density
+    val waiting = if (m.mine) 1f else .72f
+    val small = m.size + (waiting - m.size) * enter
+    val start = m.hand + (m.from - m.hand) * enter
+    val pose = Modifier.zIndex(if (t in .01f..0.99f) 50f else 10f + (if (t == 0f) m.rank else order) * .1f).size(CARD_W.dp, CARD_H.dp).graphicsLayer {
+        transformOrigin = if (m.mine) TransformOrigin(.5f, 1f) else TransformOrigin(0f, 0f)
+        rotationZ = m.tilt * (1f - enter)
+        translationX = (start.x + (m.to.x - start.x) * t) * density
         // Trajectoire en cloche : la carte se soulève avant de se poser.
-        translationY = ((m.to.y - m.from.y) * t - 26f * 4f * t * (1f - t)) * density
+        translationY = (start.y + (m.to.y - start.y) * t - 26f * 4f * t * (1f - t)) * density
         val zoom = (small + (1f - small) * t) * (1f + .5f * t * (1f - t))
         scaleX = zoom * if (m.mine) 1f else kotlin.math.abs(1f - 2f * t).coerceAtLeast(.04f)
         scaleY = zoom
