@@ -55,6 +55,40 @@ object Melds {
     }
 
     /**
+     * La carte à rejeter pour frapper : la plus grosse carte morte. [forbidden] est la carte prise
+     * à la défausse ce tour-ci. Null si aucun rejet ne permet de frapper.
+     */
+    fun knockCard(hand: List<Int>, forbidden: Int?): Int? = hand.filter { it != forbidden }
+        .map { it to best(hand - it).deadwood }
+        .filter { it.second <= GinRules.KNOCK_MAX }
+        .minWithOrNull(compareBy({ it.second }, { -it.first.points }))?.first
+
+    /**
+     * Combinaisons que le joueur a réellement formées en rangeant sa main : cartes voisines, suites
+     * dans l'ordre (montant ou descendant). Renvoie les positions occupées par chacune.
+     */
+    fun arranged(hand: List<Int>): List<IntRange> {
+        fun valid(r: IntRange): Boolean {
+            val cards = hand.slice(r)
+            if (cards.all { it.rank == cards[0].rank }) return true
+            val step = cards[1] - cards[0]
+            return (step == 1 || step == -1) && cards.all { it.suit == cards[0].suit } && cards.zipWithNext().all { (a, b) -> b - a == step }
+        }
+        // best[i] : meilleur découpage des i premières cartes, celui qui met le plus de points à l'abri.
+        val best = MutableList(hand.size + 1) { 0 to emptyList<IntRange>() }
+        for (end in 1..hand.size) {
+            best[end] = best[end - 1]
+            for (start in 0..end - 3) {
+                val range = start until end
+                if (!valid(range)) continue
+                val total = best[start].first + hand.slice(range).sumOf { it.points }
+                if (total > best[end].first) best[end] = total to best[start].second + listOf(range)
+            }
+        }
+        return best[hand.size].second
+    }
+
+    /**
      * La meilleure défense face à une frappe : on teste chaque répartition,
      * car casser une de ses combinaisons permet parfois d'en ajouter plus chez l'autre.
      */
