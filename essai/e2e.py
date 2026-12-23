@@ -35,9 +35,11 @@ R=["as","2","3","4","5","6","7","8","9","10","valet","dame","roi"]; S=["pique","
 INV={f"{R[c%13]} de {S[c//13]}":c for c in range(52)}
 def hand(): 
     return sorted([(INV[x["content-desc"]],box(x)) for x in nodes() if x.get("content-desc") in INV and box(x)[1]>620],key=lambda q:q[1][0])
+vue=[0]  # derniere fois ou la table de jeu a ete vue
 def move():
     """Joue un coup si c'est mon tour ; renvoie l'etat vu a l'ecran."""
-    t={x.get("text","") for x in nodes()}
+    q=time.time(); t={x.get("text","") for x in nodes()}
+    if "Ranger" in t: vue[0]=q
     if "Main suivante" in t or "Revanche" in t: return "fin"
     if "Passer" in t: tap("Passer",exact=True); return "passe"
     if t&{"Pioche une carte","Pioche au talon"}: tap("Talon,"); return "pioche"
@@ -51,18 +53,22 @@ def move():
     time.sleep(.4); return "attend"
 def dead(h):
     import itertools
-    ms=[set(q) for r in range(13) for k in (3,4) for q in itertools.combinations([c for c in h if c%13==r],k)]
-    for c in h:
-        run=[c]
-        while run[-1]%13<12 and run[-1]+1 in h:
-            run.append(run[-1]+1)
-            if len(run)>=3: ms.append(set(run))
+    ms=combis(h)
     best=[10**9]
     def w(i,l):
         best[0]=min(best[0],sum(min(c%13+1,10) for c in l))
         for j in range(i,len(ms)):
             if ms[j]<=l: w(j+1,l-ms[j])
     w(0,set(h)); return best[0]
+def combis(h):
+    import itertools
+    ms=[set(q) for r in range(13) for k in (3,4) for q in itertools.combinations([c for c in h if c%13==r],k)]
+    for c in h:
+        run=[c]
+        while run[-1]%13<12 and run[-1]+1 in h:
+            run.append(run[-1]+1)
+            if len(run)>=3: ms.append(set(run))
+    return ms
 def step(name,f):
     print("==",name,flush=True); f()
 
@@ -124,15 +130,35 @@ class Film:
             if a<=t0<fin:
                 adb("pull",f,"/tmp/f.mp4"); print("film",name,round(t0-a,1),flush=True)
                 subprocess.run(["ffmpeg","-v","error","-y","-ss",str(max(0,t0-a)),"-t",str(d),"-i","/tmp/f.mp4","-vf",f"fps={fps},scale=600:-1,tile={cols}x{-(-int(d*fps)//cols)}:padding=4","-frames:v","1",f"essai/film-{name}.png"])
+def dos(name,t0,d,film):
+    """Compte, image par image, les dos de cartes rouges dans la bande de ma main : il ne doit jamais y en avoir quand on la range."""
+    for n_,(a,f) in enumerate(film.parts):
+        fin=film.parts[n_+1][0] if n_+1<len(film.parts) else 1e12
+        if not a<=t0<fin: continue
+        adb("pull",f,"/tmp/d.mp4"); W,H=600,270
+        raw=subprocess.run(["ffmpeg","-v","error","-ss",str(max(0,t0-a)),"-t",str(d),"-i","/tmp/d.mp4","-vf",f"fps=15,scale={W}:{H}","-f","rawvideo","-pix_fmt","rgb24","-"],capture_output=True).stdout
+        out=[]
+        for k in range(len(raw)//(W*H*3)):
+            im=raw[k*W*H*3:(k+1)*W*H*3]; c=0
+            for y in range(196,264,2):
+                for x in range(100,500,2):
+                    p=(y*W+x)*3; R_,G,B_=im[p],im[p+1],im[p+2]
+                    # le dos va de l'orange au bordeaux clair ; les enseignes sont d'un rouge plus sombre et plus pur
+                    if R_>200 and 60<G<150 and 60<B_<130: c+=1
+            out.append(c)
+        print("dos",name,out,flush=True); return max(out or [0])
 def solo():
     rotate(0); tap("Contre le bot"); find("Temps par tour"); tap("50",exact=True); tap("Sans limite"); shot("solo-portrait"); echelle("1"); film=Film(); t=time.time(); tap("Jouer",exact=True); time.sleep(9); film.stop(); film.planche("distribution",t+.5,8,3,4); shot("table")
-    film=Film(); end=time.time()+500; r=0; fin=None
+    film=Film(); end=time.time()+500; r=0; fin=None; range_=0
     while time.time()<end:
+        if not range_ and seek("Rejette une carte",True) and combis([c for c,_ in hand()]):
+            range_=time.time(); tap("Ranger",exact=True); time.sleep(1.5); shot("contour")
         st=move()
         if st=="pioche" and r==0: r=1; time.sleep(1); shot("table-pioche")
         if st=="fin": fin=time.time(); break
-    find("Main suivante",wait=5); time.sleep(1.5); film.stop(); shot("resultat"); film.planche("frappe",fin-19,19.5,2,5); echelle("0"); tap("Main suivante"); find("Points morts"); time.sleep(1)
+    find("Main suivante",wait=5); time.sleep(1.5); film.stop(); shot("resultat"); film.planche("frappe",fin-19,19.5,2,5); film.planche("debut-frappe",vue[0]-.5,8,4,4); range_ and film.planche("ranger",range_-.2,3.5,6,4); tap("Main suivante"); find("Points morts"); time.sleep(1)
     tap("Menu",exact=True); tap("Reprendre",exact=True)
+    echelle("1"); film=Film(); end=time.time()+150
     # tirer la carte de la defausse jusqu'a la main, entre la 3e et la 4e
     P=lambda x,y:(str(round(31+x*2.77)),str(round(y*2.77)))
     end=time.time()+90
@@ -143,13 +169,15 @@ def solo():
     # viser a cote : un peu a gauche de la premiere carte, puis un peu au-dessus de la main
     b=hand()[0][1]; adb("shell","input","tap",str(b[0]-35),str(b[1]+120)); time.sleep(.8); assert hand()[0][1][1]<b[1]-20,"a cote : pas prise"; shot("a-cote"); adb("shell","input","tap",str(b[0]-35),str(b[1]+90)); time.sleep(.6)
     # deplacer la derniere carte tout a gauche
-    der=hand()[-1][0]; adb("shell","input","swipe",*P(680,320),*P(190,310),"900"); time.sleep(1.2); assert hand()[0][0]==der,"deplacement rate"; print("deplacement ok"); shot("deplacee")
+    der=hand()[-1][0]; time.sleep(1); td=time.time(); adb("shell","input","swipe",*P(680,320),*P(190,310),"900"); time.sleep(1.2); assert hand()[0][0]==der,"deplacement rate"; print("deplacement ok"); shot("deplacee")
     while time.time()<end:
         if seek("Rejette une carte",True):
-            h=hand(); b=h[2][1]; adb("shell","input","swipe",str(b[0]+30),str(b[1]+90),str(b[0]+60),str(b[1]-300),"500"); time.sleep(1.2)
-            assert len(hand())==10,"glisser rate"; print("glisser ok"); break
+            h=hand(); b=h[2][1]; time.sleep(1); tj=time.time(); adb("shell","input","swipe",str(b[0]+30),str(b[1]+90),str(b[0]+60),str(b[1]-300),"500"); time.sleep(1.2)
+            assert len(hand())==10,"glisser rate"; print("glisser ok"); time.sleep(1.5); break
         move()
     else: raise AssertionError("jamais eu a rejeter")
+    film.stop(); film.planche("deplacement",td-.5,3.5,8,4); film.planche("rejet",tj-.5,3,10,5); echelle("0")
+    dos("deplacement",td-.5,3.5,film); dos("rejet",tj-.5,3,film)
     adb("shell","input","keyevent","4"); tap("Quitter",exact=True); find("Jouer en local"); tap("Contre le bot"); tap("60 s",exact=True); tap("Retour",exact=True)
 def local():
     tap("Jouer en local"); find("Recherche"); shot("local"); tap("Il n'apparaît pas"); field("Adresse de l'autre téléphone","10.0.2.2"); tap("Chercher",exact=True); find("Louise"); shot("local-joueur")
