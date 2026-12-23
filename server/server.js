@@ -13,6 +13,15 @@ const digest = (value) => createHash('sha256').update(String(value)).digest();
 const MAX_FAILURES = 10;
 const FAILURE_WINDOW_MS = 10 * 60_000;
 
+/** Page d'accueil, pour qui ouvre l'adresse dans un navigateur. Liste fermée : rien d'autre n'est servi. */
+const SITE = path.join(__dirname, 'site');
+const PAGES = {
+  '/': ['index.html', 'text/html; charset=utf-8'],
+  '/site/paysage.webp': ['paysage.webp', 'image/webp'],
+  '/site/fredoka_700.ttf': ['fredoka_700.ttf', 'font/ttf'],
+  '/site/outfit_600.ttf': ['outfit_600.ttf', 'font/ttf'],
+};
+
 const createServer = ({ password, dataDir, appDir = path.join(__dirname, 'app'), pusher = null, inviteMs, log = console }) => {
   const hub = createHub({ players: createStore(dataDir, 'joueurs.json'), pusher, inviteMs, log });
   const failures = new Map(); // adresse → { count, since }
@@ -35,6 +44,11 @@ const createServer = ({ password, dataDir, appDir = path.join(__dirname, 'app'),
   const server = http.createServer((request, response) => {
     const { pathname } = new URL(request.url, 'http://x');
     if (request.method !== 'GET') return json(response, 405, { error: 'Méthode refusée' });
+    const page = Object.hasOwn(PAGES, pathname) ? PAGES[pathname] : null;
+    if (page) {
+      response.writeHead(200, { 'content-type': page[1], 'cache-control': pathname === '/' ? 'no-cache' : 'public, max-age=86400' });
+      return fs.createReadStream(path.join(SITE, page[0])).pipe(response);
+    }
     if (pathname === '/health') return json(response, 200, { ok: true, push: Boolean(pusher) });
     // Sans mot de passe : l'app doit pouvoir se mettre à jour même si on ne joue qu'en local.
     if (pathname === '/api/app/version') {
@@ -50,6 +64,11 @@ const createServer = ({ password, dataDir, appDir = path.join(__dirname, 'app'),
         'content-disposition': `attachment; filename="jeux-a2-${r.versionName}.apk"`,
       });
       return fs.createReadStream(path.join(appDir, 'jeux-a2.apk')).pipe(response);
+    }
+    // Un visiteur égaré retrouve l'accueil ; l'app, elle, attend une réponse JSON.
+    if (String(request.headers.accept).includes('text/html')) {
+      response.writeHead(302, { location: '/' });
+      return response.end();
     }
     return json(response, 404, { error: 'Introuvable' });
   });

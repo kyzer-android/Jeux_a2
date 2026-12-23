@@ -3,6 +3,7 @@ package com.kyzer.jeuxa2.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -27,6 +28,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,7 +48,8 @@ import com.kyzer.jeuxa2.ginrami.GinResult
 import com.kyzer.jeuxa2.ginrami.GinRules
 import com.kyzer.jeuxa2.ginrami.GinView
 import com.kyzer.jeuxa2.ginrami.Phase
-import com.kyzer.jeuxa2.ginrami.layOffTargets
+import com.kyzer.jeuxa2.ginrami.LayOff
+import com.kyzer.jeuxa2.ginrami.layOffs
 import com.kyzer.jeuxa2.ginrami.points
 import com.kyzer.jeuxa2.ginrami.rank
 import com.kyzer.jeuxa2.net.SessionState
@@ -78,7 +81,12 @@ private class Lane(val zones: List<Zone>, val step: Float, val y: Float) {
  */
 private class Move(
     val card: Int, val mine: Boolean, val hand: Offset, val tilt: Float, val size: Float, val rank: Int, val from: Offset, val to: Offset, val stage: Int,
-)
+    /** Place dans sa case : une carte recouvre celles qui la précèdent. Négative si elle s'est rangée devant. */
+    val depth: Int,
+) {
+    /** Cartes qui viennent se ranger devant celle-ci : chacune la décale d'un cran. */
+    val pushers = mutableListOf<Int>()
+}
 
 private fun lane(melds: List<List<Int>>, extra: List<Int>, dead: Int, y: Float): Lane {
     val sizes = melds.indices.map { melds[it].size + (extra.getOrNull(it) ?: 0) } + listOfNotNull(dead.takeIf { it > 0 })
@@ -111,9 +119,9 @@ fun Showdown(
 ) {
     val void = r.type == "void"
     val iKnocked = r.knocker == v.me
-    val targets = remember(r) { r.layOffTargets() }
+    val targets = remember(r) { r.layOffs() }
     val knockerLane = remember(r) {
-        lane(r.knockerMelds, r.knockerMelds.indices.map { m -> targets.count { it == m } }, r.knockerRest.size, if (iKnocked) MY_Y else OPP_Y)
+        lane(r.knockerMelds, r.knockerMelds.indices.map { m -> targets.count { it.meld == m } }, r.knockerRest.size, if (iKnocked) MY_Y else OPP_Y)
     }
     val defenderLane = remember(r) { lane(r.defenderMelds, emptyList(), r.defenderRest.size, if (iKnocked) OPP_Y else MY_Y) }
     val moves = remember(r) { if (void) emptyList() else plan(r, targets, knockerLane, defenderLane, iKnocked, order) }
@@ -157,8 +165,7 @@ fun Showdown(
         }
         if (r.type != "knock") {
             calc = Calc.BONUS
-            fx.play(Sfx.KNOCK)
-            pause(1_500)
+            pause(3_300)
         }
         calc = Calc.TOTAL
         pause(900)
@@ -194,7 +201,7 @@ fun Showdown(
             Lanes(defenderLane, visible = stage >= 2)
             if (stage >= 1) Counter(knockerLane, knockerCount)
             if (stage >= 4 || calc != Calc.NONE) Counter(defenderLane, defenderCount)
-            moves.forEachIndexed { i, m -> key(m.card) { MovingCard(m, i, placed > i, enter.value, fast) } }
+            moves.forEachIndexed { i, m -> key(m.card) { MovingCard(m, placed > i, pushed = m.pushers.count { placed > it }, knockerLane.step, enter.value, fast) } }
         }
 
         Box(Modifier.offset(134.dp, 166.dp).size(636.dp, 56.dp).zIndex(40f), contentAlignment = Alignment.Center) {
@@ -207,10 +214,7 @@ fun Showdown(
                 Calc.BONUS -> {
                     val base = if (r.type == "gin") r.defenderDead else r.knockerDead - r.defenderDead
                     val bonus = if (r.type == "gin") GinRules.GIN_BONUS else GinRules.UNDERCUT_BONUS
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text(if (r.type == "gin") "Bonus de gin" else "Bonus de contre", style = Embossed.copy(fontSize = 19.sp, color = Palette.OrClair))
-                        Sum("$base + $bonus = ", "${base + bonus}")
-                    }
+                    Bonus(base, bonus, if (r.type == "gin") "Bonus de gin" else "Bonus de contre", fx, fast)
                 }
                 Calc.TOTAL, Calc.FLYING -> Gain(r.points, flying = calc == Calc.FLYING, mine = r.winner == v.me, fast)
             }
@@ -241,7 +245,7 @@ fun Showdown(
 }
 
 /** Toutes les cartes, dans l'ordre où elles se posent. */
-private fun plan(r: GinResult, targets: List<Int>, knocker: Lane, defender: Lane, iKnocked: Boolean, order: List<Int>): List<Move> {
+private fun plan(r: GinResult, targets: List<LayOff>, knocker: Lane, defender: Lane, iKnocked: Boolean, order: List<Int>): List<Move> {
     val moves = mutableListOf<Move>()
     var oppLeft = 0
     val all = (if (iKnocked) r.knockerMelds.flatten() + r.knockerRest else r.defenderMelds.flatten() + r.laidOff + r.defenderRest)
@@ -249,28 +253,33 @@ private fun plan(r: GinResult, targets: List<Int>, knocker: Lane, defender: Lane
     val oppCount = if (iKnocked) r.defenderMelds.sumOf { it.size } + r.laidOff.size + r.defenderRest.size else r.knockerMelds.sumOf { it.size } + r.knockerRest.size
 
     // En attendant leur tour, mes cartes sont en bas de l'écran et celles de l'autre près de son avatar.
-    fun add(card: Int, mine: Boolean, to: Offset, stage: Int) {
+    fun add(card: Int, mine: Boolean, to: Offset, stage: Int, depth: Int) {
         if (mine) {
             val i = mineOrder.indexOf(card)
             val (at, tilt) = slot(i, mineOrder.size)
             // Même milieu de bord bas que dans l'éventail : c'est autour de ce point que la carte tourne et rétrécit.
             val hand = Offset(at.x + (HAND_W - CARD_W) / 2, at.y + HAND_H - CARD_H)
-            moves += Move(card, true, hand, tilt, HAND_W / CARD_W, i, Offset(330f + 22f * i, 328f), to, stage)
+            moves += Move(card, true, hand, tilt, HAND_W / CARD_W, i, Offset(330f + 22f * i, 328f), to, stage, depth)
         } else {
             val i = oppLeft++
             val (at, tilt) = opponentSlot(i, oppCount)
-            moves += Move(card, false, at, tilt, 34f / CARD_W, i, Offset(560f + 12f * i, 4f), to, stage)
+            moves += Move(card, false, at, tilt, 34f / CARD_W, i, Offset(560f + 12f * i, 4f), to, stage, depth)
         }
     }
-    r.knockerMelds.forEachIndexed { z, m -> m.forEachIndexed { i, c -> add(c, iKnocked, knocker.place(z, i), 0) } }
-    r.knockerRest.sortedBy { it.rank }.forEachIndexed { i, c -> add(c, iKnocked, knocker.place(r.knockerMelds.size, i), 1) }
-    r.defenderMelds.forEachIndexed { z, m -> m.forEachIndexed { i, c -> add(c, !iKnocked, defender.place(z, i), 2) } }
-    val added = IntArray(r.knockerMelds.size)
+    r.knockerMelds.forEachIndexed { z, m -> m.forEachIndexed { i, c -> add(c, iKnocked, knocker.place(z, i), 0, i) } }
+    r.knockerRest.sortedBy { it.rank }.forEachIndexed { i, c -> add(c, iKnocked, knocker.place(r.knockerMelds.size, i), 1, i) }
+    r.defenderMelds.forEachIndexed { z, m -> m.forEachIndexed { i, c -> add(c, !iKnocked, defender.place(z, i), 2, i) } }
+    // Les cartes ajoutées chez l'autre se rangent dans l'ordre : devant, elles poussent celles qui sont déjà là.
+    val inside = r.knockerMelds.map { meld -> moves.filter { it.card in meld }.toMutableList() }
+    val fronts = IntArray(r.knockerMelds.size)
     r.laidOff.forEachIndexed { i, c ->
-        val z = targets[i]
-        add(c, !iKnocked, knocker.place(z, r.knockerMelds[z].size + added[z]++), 3)
+        val (z, front) = targets[i]
+        if (front) inside[z].forEach { it.pushers += moves.size }
+        val place = if (front) 0 else inside[z].size
+        add(c, !iKnocked, knocker.place(z, place), 3, if (front) -(++fronts[z]) else place)
+        inside[z] += moves.last()
     }
-    r.defenderRest.sortedBy { it.rank }.forEachIndexed { i, c -> add(c, !iKnocked, defender.place(r.defenderMelds.size, i), 4) }
+    r.defenderRest.sortedBy { it.rank }.forEachIndexed { i, c -> add(c, !iKnocked, defender.place(r.defenderMelds.size, i), 4, i) }
     return moves
 }
 
@@ -327,19 +336,20 @@ private fun Counter(lane: Lane, count: Int) {
 }
 
 @Composable
-private fun MovingCard(m: Move, order: Int, go: Boolean, enter: Float, fast: Boolean) {
+private fun MovingCard(m: Move, go: Boolean, pushed: Int, step: Float, enter: Float, fast: Boolean) {
     val move = remember { Animatable(0f) }
     LaunchedEffect(go) { if (go) move.animateTo(1f, tween(if (fast) 120 else 380, easing = FastOutSlowInEasing)) }
+    val shift by animateFloatAsState(pushed * step, tween(if (fast) 120 else 380), label = "decalage")
     val t = move.value
     // Les cartes de l'autre attendent face cachée, en petit, et se retournent en vol.
     val hidden = !m.mine && t < .5f
     val waiting = if (m.mine) 1f else .72f
     val small = m.size + (waiting - m.size) * enter
     val start = m.hand + (m.from - m.hand) * enter
-    val pose = Modifier.zIndex(if (t in .01f..0.99f) 50f else 10f + (if (t == 0f) m.rank else order) * .1f).size(CARD_W.dp, CARD_H.dp).graphicsLayer {
+    val pose = Modifier.zIndex(if (t in .01f..0.99f) 50f else 10f + (if (t == 0f) m.rank else m.depth) * .1f).size(CARD_W.dp, CARD_H.dp).graphicsLayer {
         transformOrigin = if (m.mine) TransformOrigin(.5f, 1f) else TransformOrigin(0f, 0f)
         rotationZ = m.tilt * (1f - enter)
-        translationX = (start.x + (m.to.x - start.x) * t) * density
+        translationX = (start.x + (m.to.x - start.x) * t + shift) * density
         // Trajectoire en cloche : la carte se soulève avant de se poser.
         translationY = (start.y + (m.to.y - start.y) * t - 26f * 4f * t * (1f - t)) * density
         val zoom = (small + (1f - small) * t) * (1f + .5f * t * (1f - t))
@@ -353,6 +363,46 @@ private fun MovingCard(m: Move, order: Int, go: Boolean, enter: Float, fast: Boo
 private fun Sum(left: String, result: String) = Row(verticalAlignment = Alignment.CenterVertically) {
     PointsText(left, 34f)
     PointsText(result, 42f, color = Color(0xFFFFE08A))
+}
+
+/** Bonus de gin ou de contre : les points comptés, puis « +25 » qui surgit à côté, les rejoint et s'y ajoute. */
+@Composable
+private fun Bonus(base: Int, bonus: Int, label: String, fx: Effects, fast: Boolean) {
+    val pop = remember { Animatable(0f) }
+    val fly = remember { Animatable(0f) }
+    val bump = remember { Animatable(1f) }
+    var added by remember { mutableStateOf(false) }
+    val quick by rememberUpdatedState(fast)
+    val total by animateIntAsState(if (added) base + bonus else base, tween(if (fast) 120 else 600), label = "total")
+    LaunchedEffect(Unit) {
+        fun ms(normal: Int) = if (quick) normal / 5 else normal
+        delay(ms(700).toLong())
+        fx.play(Sfx.KNOCK)
+        pop.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, if (quick) Spring.StiffnessHigh else Spring.StiffnessMediumLow))
+        delay(ms(700).toLong())
+        fly.animateTo(1f, tween(ms(420), easing = FastOutSlowInEasing))
+        added = true
+        fx.play(Sfx.TICK)
+        bump.snapTo(1.4f)
+        bump.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium))
+    }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        PointsText("$total", 46f, Modifier.graphicsLayer { translationX = -46f * density; scaleX = bump.value; scaleY = bump.value })
+        // Le bonus part de la droite et finit sur le total.
+        Row(
+            Modifier.graphicsLayer {
+                translationX = (100f - 146f * fly.value) * density
+                val zoom = pop.value * (1f - .5f * fly.value)
+                scaleX = zoom
+                scaleY = zoom
+                alpha = 1f - ((fly.value - .7f) / .3f).coerceIn(0f, 1f)
+            },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            PointsText("+$bonus", 46f, color = Color(0xFFFFE08A))
+            Text(label, style = Embossed.copy(fontSize = 19.sp, color = Palette.OrClair), maxLines = 1, softWrap = false)
+        }
+    }
 }
 
 /** Les points gagnés : ils surgissent au centre, puis filent vers la barre du vainqueur. */

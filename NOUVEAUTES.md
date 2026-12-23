@@ -2,6 +2,15 @@
 
 Modifier ce fichier sur `main` ou `gin-rami` lance la publication (voir `.github/workflows/publish.yml`).
 
+## Corrections
+
+- Déplacer ou rejeter une carte ne renvoie plus les autres sur le talon : elles glissent pour combler le trou
+- Contour électrique fiable, y compris juste après la distribution
+- La carte rejetée va droit sur la défausse
+- Frappe annoncée en grand, et score inchangé jusqu'à l'arrivée des points
+- À la frappe, la main glisse en bas en gardant l'ordre choisi
+- Page d'accueil du serveur, avec le téléchargement de l'app
+
 ## Animations et prise en main
 
 - Cartes distribuées une par une à l'arrivée sur la table ; le chrono attend la fin

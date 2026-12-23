@@ -3,7 +3,7 @@ package com.kyzer.jeuxa2
 import com.kyzer.jeuxa2.ginrami.GinGame
 import com.kyzer.jeuxa2.ginrami.GinResult
 import com.kyzer.jeuxa2.ginrami.GinView
-import com.kyzer.jeuxa2.ginrami.layOffTargets
+import com.kyzer.jeuxa2.ginrami.layOffs
 import com.kyzer.jeuxa2.ginrami.Melds
 import com.kyzer.jeuxa2.ginrami.Phase
 import org.json.JSONArray
@@ -194,6 +194,8 @@ class GinGameTest {
     @Test fun `chaque carte ajoutee retrouve sa combinaison`() {
         // Frappe : brelan de rois et 6-7-8 de coeur ; ajouts : 5 et 4 de coeur (en chaine), 9 de coeur, 4e roi.
         val r = GinResult("knock", 0, 5, 0, listOf(listOf(12, 25, 38), listOf(18, 19, 20)), emptyList(), 0, emptyList(), emptyList(), 5, listOf(17, 16, 21, 51))
-        assertEquals(listOf(1, 1, 1, 0), r.layOffTargets())
+        assertEquals(listOf(1, 1, 1, 0), r.layOffs().map { it.meld })
+        // 5 puis 4 se rangent devant le 6, le 9 et le roi derriere.
+        assertEquals(listOf(true, true, false, false), r.layOffs().map { it.front })
     }
 }
