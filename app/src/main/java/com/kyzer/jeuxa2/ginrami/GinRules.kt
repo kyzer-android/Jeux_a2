@@ -34,4 +34,5 @@ val GinRamiDef = GameDef(
     ),
     create = { GinGame() },
     restore = { GinGame.restore(it) },
+    bot = GinBot,
 )

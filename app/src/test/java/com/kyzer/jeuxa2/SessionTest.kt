@@ -1,10 +1,12 @@
 package com.kyzer.jeuxa2
 
+import com.kyzer.jeuxa2.ginrami.GinBot
 import com.kyzer.jeuxa2.ginrami.GinRamiDef
 import com.kyzer.jeuxa2.net.GuestSession
 import com.kyzer.jeuxa2.net.HostSession
 import com.kyzer.jeuxa2.net.Identity
 import com.kyzer.jeuxa2.net.SessionState
+import com.kyzer.jeuxa2.net.SoloSession
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -94,5 +96,17 @@ class SessionTest {
     @Test fun `hote introuvable`() {
         guest(1)
         waitFor("abandon", 20_000) { g is SessionState.Ended }
+    }
+
+    /** Le bot joue aussi la main du joueur : une partie entiere doit aller au bout sans blocage. */
+    @Test fun `partie complete contre le bot`() {
+        val views = java.util.concurrent.LinkedBlockingQueue<JSONObject>()
+        val solo = SoloSession(GinRamiDef, GinBot, delayMs = 0) { views += (it as SessionState.Playing).view }
+        while (true) {
+            val v = checkNotNull(views.poll(10, java.util.concurrent.TimeUnit.SECONDS)) { "partie bloquee" }
+            if (v.getString("phase") == "MATCH_OVER") break
+            GinBot.play(v)?.let(solo::act)
+        }
+        solo.stop()
     }
 }

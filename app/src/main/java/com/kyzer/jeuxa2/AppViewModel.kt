@@ -20,6 +20,7 @@ import com.kyzer.jeuxa2.net.Lan
 import com.kyzer.jeuxa2.net.Protocol
 import com.kyzer.jeuxa2.net.Session
 import com.kyzer.jeuxa2.net.SessionState
+import com.kyzer.jeuxa2.net.SoloSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -107,6 +108,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun solo(game: GameDef) {
+        val bot = game.bot ?: return
+        closeSession()
+        screen.value = Screen.Session
+        start(SoloSession(game, bot, onState = ::onState))
+    }
+
     fun join(host: String, port: Int) {
         closeSession()
         discovery.stopSearch()
@@ -146,7 +154,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun onState(state: SessionState) {
         if (screen.value !is Screen.Session) return
         session.value = state
-        if (state is SessionState.Playing) recordIfFinished(state)
+        if (state is SessionState.Playing && !state.solo) recordIfFinished(state)
     }
 
     private fun recordIfFinished(s: SessionState.Playing) {

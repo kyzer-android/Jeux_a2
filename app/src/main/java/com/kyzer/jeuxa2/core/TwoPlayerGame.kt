@@ -29,6 +29,11 @@ interface TwoPlayerGame {
     val finished: Boolean
 }
 
+/** Adversaire automatique : choisit une action d'après sa seule vue, ou null s'il n'a rien à faire. */
+fun interface Bot {
+    fun play(view: JSONObject): JSONObject?
+}
+
 /** Fiche d'un jeu dans le catalogue. */
 class GameDef(
     val id: String,
@@ -37,4 +42,6 @@ class GameDef(
     val rules: List<Pair<String, String>>,
     val create: () -> TwoPlayerGame,
     val restore: (JSONObject) -> TwoPlayerGame,
+    /** Null si le jeu ne se joue qu'à deux. */
+    val bot: Bot? = null,
 )

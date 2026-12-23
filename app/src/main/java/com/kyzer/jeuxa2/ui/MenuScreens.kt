@@ -132,6 +132,9 @@ fun LobbyScreen(vm: AppViewModel, game: GameDef) = Page {
         MainButton("Créer une partie", Modifier.fillMaxWidth()) { vm.host(game) }
     }
     SecondButton("Rejoindre une partie", Modifier.fillMaxWidth()) { vm.openJoin(game) }
+    if (game.bot != null) {
+        SecondButton("Jouer contre le bot", Modifier.fillMaxWidth()) { vm.solo(game) }
+    }
 
     Section("Règles")
     game.rules.forEach { (title, text) ->
