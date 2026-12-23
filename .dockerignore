@@ -1,0 +1,11 @@
+.git
+.github
+app
+!server/app
+**/node_modules
+server/test
+server/data
+.env
+*.md
+outils
+licences

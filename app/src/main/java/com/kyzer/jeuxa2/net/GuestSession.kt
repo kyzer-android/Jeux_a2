@@ -1,0 +1,143 @@
+package com.kyzer.jeuxa2.net
+
+import com.kyzer.jeuxa2.core.Clock
+import org.json.JSONObject
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** Ce que fait un invité quel que soit le réseau : se présenter, afficher ce que l'hôte envoie. */
+abstract class GuestBase(private val me: Identity, private val onState: (SessionState) -> Unit) : Session {
+    @Volatile protected var running = true
+        private set
+    @Volatile protected var last: SessionState.Playing? = null
+        private set
+
+    /** Envoie un message à l'hôte, si le canal est ouvert. */
+    protected abstract fun send(message: JSONObject)
+    protected abstract fun shutdown()
+
+    override fun act(action: JSONObject) = send(JSONObject().put("t", "act").put("a", action))
+
+    override fun stop() {
+        running = false
+        shutdown()
+    }
+
+    protected fun hello() = send(me.into(JSONObject().put("t", "hello")))
+
+    protected fun lost() {
+        val playing = last ?: return
+        if (running && playing.connected) {
+            last = playing.copy(connected = false, clock = playing.clock?.copy(running = false)).also(onState)
+        }
+    }
+
+    protected fun end(reason: String) {
+        if (!running) return
+        stop()
+        onState(SessionState.Ended(reason))
+    }
+
+    fun receive(m: JSONObject) {
+        if (!running) return
+        when (m.optString("t")) {
+            "state" -> {
+                val view = m.optJSONObject("view") ?: return
+                val clock = m.optLong("total").takeIf { it > 0 }?.let { Clock(m.optLong("left"), it, running = true) }
+                last = SessionState.Playing(
+                    m.optString("game"), m.optString("host").take(20), m.optString("avatar").take(20), true, view, clock,
+                ).also(onState)
+            }
+            "refuse" -> end(m.optString("why"))
+            "bye" -> hostLeft()
+        }
+    }
+
+    fun hostLeft() = end("${last?.opponent ?: "L'autre joueur"} a quitté la table. S'il la reprend, il t'invitera à nouveau.")
+}
+
+/** Invité sur le Wi-Fi : parle directement au téléphone de l'hôte, et s'y reconnecte seul après une coupure. */
+class GuestSession(
+    private val host: String,
+    private val port: Int,
+    me: Identity,
+    /** Permet de forcer le passage par le Wi-Fi (voir Lan.wifiSocket). */
+    private val newSocket: () -> Socket = { Socket() },
+    onState: (SessionState) -> Unit,
+) : GuestBase(me, onState) {
+    @Volatile private var connection: LineConnection? = null
+    private val stopped = CountDownLatch(1)
+
+    init {
+        onState(SessionState.Connecting)
+        Thread({ connectLoop() }, "jeux-invite").apply { isDaemon = true }.start()
+    }
+
+    override fun send(message: JSONObject) {
+        connection?.send(message)
+    }
+
+    override fun shutdown() {
+        stopped.countDown()
+        connection?.close()
+    }
+
+    private fun connectLoop() {
+        var failures = 0
+        while (running) {
+            val done = CountDownLatch(1)
+            try {
+                val c = LineConnection(open(), onMessage = { _, m -> receive(m) }, onClosed = { done.countDown() })
+                connection = c
+                c.start()
+                hello()
+                // stop() a pu passer pendant la connexion.
+                if (!running) c.close()
+                done.await()
+                connection = null
+                failures = 0
+            } catch (_: IOException) {
+                failures++
+            }
+            if (!running) return
+            if (last == null && failures >= 3) {
+                end("Impossible de joindre l'autre téléphone. Vérifiez que vous êtes sur le même Wi-Fi.")
+                return
+            }
+            lost()
+            stopped.await(1_500, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    private fun open(): Socket {
+        val socket = newSocket()
+        try {
+            socket.connect(InetSocketAddress(host, port), 4_000)
+        } catch (e: IOException) {
+            socket.close()
+            throw e
+        }
+        return socket
+    }
+}
+
+/** Invité en ligne : tout passe par le serveur, qui signale les coupures. */
+class RelayGuestSession(
+    me: Identity,
+    private val link: Link,
+    onState: (SessionState) -> Unit,
+) : GuestBase(me, onState) {
+    init {
+        onState(SessionState.Connecting)
+        hello()
+    }
+
+    override fun send(message: JSONObject) = link.send(message)
+    override fun shutdown() = link.close()
+
+    /** L'hôte, ou ma propre connexion, a disparu puis est revenu. */
+    fun peerOnline(online: Boolean) = if (online) hello() else lost()
+}

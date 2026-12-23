@@ -1,0 +1,11 @@
+.gradle/
+build/
+.idea/
+.kotlin/
+local.properties
+*.iml
+*.apk
+
+# Configuration Firebase : passe par un secret GitHub
+google-services.json
+.env

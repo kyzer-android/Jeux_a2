@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Généré par outils/avatars.py : ne pas modifier à la main. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="96dp" android:height="96dp" android:viewportWidth="100" android:viewportHeight="100">
+    <path android:pathData="M0,0h100v100h-100z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="50" android:startY="0" android:endX="50" android:endY="100"
+                android:startColor="#FFB347" android:endColor="#C75A1E" />
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#F3EDF7" android:pathData="M56,40C54,18 62,2 71,5C81,9 78,28 74,42zM44,40C46,18 38,2 29,5C19,9 22,28 26,42z" />
+    <path android:fillColor="#F7A8B8" android:pathData="M62,36C61,20 65,11 70,12C75,14 73,28 70,36zM38,36C39,20 35,11 30,12C25,14 27,28 30,36z" />
+    <path android:fillColor="#F3EDF7" android:pathData="M19,60a31,28 0 1 0 62,0a31,28 0 1 0 -62,0z" />
+    <path android:fillColor="#F7A8B8" android:pathData="M65.5,67a5.5,4 0 1 0 11.0,0a5.5,4 0 1 0 -11.0,0zM23.5,67a5.5,4 0 1 0 11.0,0a5.5,4 0 1 0 -11.0,0z" />
+    <path android:fillColor="#2A1320" android:pathData="M58.3,56a5.2,5.9799999999999995 0 1 0 10.4,0a5.2,5.9799999999999995 0 1 0 -10.4,0zM31.3,56a5.2,5.9799999999999995 0 1 0 10.4,0a5.2,5.9799999999999995 0 1 0 -10.4,0z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M63.599999999999994,53.8a1.7,1.7 0 1 0 3.4,0a1.7,1.7 0 1 0 -3.4,0zM36.599999999999994,53.8a1.7,1.7 0 1 0 3.4,0a1.7,1.7 0 1 0 -3.4,0z" />
+    <path android:fillColor="#E8718D" android:pathData="M45.500,64h9L50,69z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M46,73h7.600v7h-7.600z" />
+    <path android:fillColor="#D8CFE0" android:pathData="M49.500,73h.8v7h-.8z" />
+</vector>

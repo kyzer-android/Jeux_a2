@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Jeux à 2</title>
+  <style>
+    /* Variables */
+    :root {
+      /* Couleurs, reprises de l'app */
+      --color-night: #0a1b30;
+      --color-panel: rgba(12, 42, 71, .92);
+      --color-panel-edge: rgba(255, 255, 255, .22);
+      --color-text: #fff;
+      --color-text-soft: #cfe2f5;
+      --color-gold: #ffb52e;
+      --color-gold-light: #ffe08a;
+      --color-gold-edge: #a8650c;
+      --color-ok: #4be3a4;
+      --color-wait: #ffb52e;
+      /* Tailles et espacements */
+      --font-title: 3.25rem;
+      --font-button: 1.25rem;
+      --font-small: .95rem;
+      --spacing-sm: .5rem;
+      --spacing-md: 1rem;
+      --spacing-lg: 2rem;
+      --radius-panel: 1.75rem;
+      --radius-button: 1.1rem;
+      --panel-width: 26rem;
+      --press-depth: 5px;
+    }
+    @font-face { font-family: Fredoka; src: url(/site/fredoka_700.ttf); font-weight: 700; }
+    @font-face { font-family: Outfit; src: url(/site/outfit_600.ttf); font-weight: 600; }
+
+    /* Base */
+    * { box-sizing: border-box; margin: 0; }
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: var(--spacing-md);
+      font: 600 1rem/1.45 Outfit, system-ui, sans-serif;
+      color: var(--color-text);
+      background: var(--color-night) url(/site/paysage.webp) center / cover fixed;
+    }
+
+    /* Composants */
+    .welcome {
+      width: 100%;
+      max-width: var(--panel-width);
+      padding: var(--spacing-lg);
+      text-align: center;
+      background: var(--color-panel);
+      border: 1px solid var(--color-panel-edge);
+      border-radius: var(--radius-panel);
+    }
+    .welcome-title { font: 700 var(--font-title)/1.1 Fredoka, Outfit, sans-serif; }
+    .welcome-intro { margin-top: var(--spacing-sm); color: var(--color-text-soft); }
+    .download-button {
+      display: block;
+      margin-top: var(--spacing-lg);
+      padding: var(--spacing-md);
+      font-size: var(--font-button);
+      color: var(--color-night);
+      text-decoration: none;
+      background: linear-gradient(var(--color-gold-light), var(--color-gold));
+      border-radius: var(--radius-button);
+      box-shadow: 0 var(--press-depth) 0 var(--color-gold-edge);
+    }
+    .download-button:active { transform: translateY(var(--press-depth)); box-shadow: none; }
+    .download-button:focus-visible { outline: 3px solid var(--color-text); outline-offset: 3px; }
+    .download-details { margin-top: var(--spacing-md); font-size: var(--font-small); color: var(--color-text-soft); }
+    .server-status { margin-top: var(--spacing-lg); font-size: var(--font-small); }
+    .server-status::before {
+      content: "";
+      display: inline-block;
+      width: .65em;
+      height: .65em;
+      margin-right: .5em;
+      border-radius: 50%;
+      background: var(--status-color, var(--color-ok));
+    }
+
+    /* Utilitaires */
+    [hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <main class="welcome">
+    <h1 class="welcome-title">Jeux à 2</h1>
+    <p class="welcome-intro">Le gin rami à deux, en local, en ligne ou contre le bot.</p>
+    <a class="download-button" id="download" href="/api/app/apk">Télécharger l'app Android</a>
+    <p class="download-details" id="details">Ouvre cette page sur ton téléphone, puis touche le fichier téléchargé pour l'installer.</p>
+    <p class="server-status" id="status">Serveur en ligne</p>
+  </main>
+  <script>
+    const details = document.getElementById('details');
+    const showRelease = (release) => {
+      if (!release.available) {
+        document.getElementById('download').hidden = true;
+        details.textContent = "Aucune version de l'app n'est encore publiée sur ce serveur.";
+        return;
+      }
+      const size = (release.size / 1048576).toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+      document.getElementById('download').textContent = `Télécharger l'app (${release.versionName})`;
+      details.textContent += ` Android 8 ou plus récent, ${size} Mo.`;
+    };
+    const showError = () => {
+      const status = document.getElementById('status');
+      status.textContent = 'Serveur injoignable pour le moment';
+      status.style.setProperty('--status-color', 'var(--color-wait)');
+    };
+    fetch('/api/app/version').then((response) => response.json()).then(showRelease).catch(showError);
+  </script>
+</body>
+</html>
