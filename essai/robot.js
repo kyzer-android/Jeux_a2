@@ -26,7 +26,7 @@ const connect = () => {
   ws = new WebSocket('ws://127.0.0.1:47310/ws');
   ws.on('open', () => { send({ t: 'auth', password: 'essai', id: 'robot-en-ligne', name: 'Camille', avatar: 'panda' }); if (table) send({ t: 'rejoin', table }); });
   ws.on('message', (raw) => on(JSON.parse(raw)));
-  ws.on('error', (e) => console.log('erreur', e.message));
+  ws.on('error', (e) => { console.log('erreur', e.message); setTimeout(connect, 1000); });
 };
 connect();
 require('node:readline').createInterface({ input: process.stdin }).on('line', (l) => {

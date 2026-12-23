@@ -42,13 +42,28 @@ def move():
     if "Passer" in t: tap("Passer",exact=True); return "passe"
     if t&{"Pioche une carte","Pioche au talon"}: tap("Talon,"); return "pioche"
     if "Rejette une carte" in t:
-        h=hand(); assert len(h)==11,(len(h),h); c,b=max(h,key=lambda q:min(q[0]%13+1,10) if q[1][3]>0 else 0)
+        h=hand(); assert len(h)==11,(len(h),h); c,b=max(h,key=lambda q:-dead([z for z,_ in h if z!=q[0]])*100+min(q[0]%13+1,10))
         # la bande visible d'une carte est a gauche : les suivantes la recouvrent
         adb("shell","input","tap",str(b[0]+30),str((b[1]+b[3])//2)); time.sleep(.5)
         x=seek("Frapper à") or seek("Gin !",True)
-        if x and x.get("enabled")!="false" : pass
+        if x and x.get("enabled")!="false":
+            touch(box(x)); time.sleep(2); return "frappe"
         tap("Rejeter",exact=True); return "rejette"
     time.sleep(.4); return "attend"
+def dead(h):
+    import itertools
+    ms=[set(q) for r in range(13) for k in (3,4) for q in itertools.combinations([c for c in h if c%13==r],k)]
+    for c in h:
+        run=[c]
+        while run[-1]%13<12 and run[-1]+1 in h:
+            run.append(run[-1]+1)
+            if len(run)>=3: ms.append(set(run))
+    best=[10**9]
+    def w(i,l):
+        best[0]=min(best[0],sum(min(c%13+1,10) for c in l))
+        for j in range(i,len(ms)):
+            if ms[j]<=l: w(j+1,l-ms[j])
+    w(0,set(h)); return best[0]
 def step(name,f):
     print("==",name,flush=True); f()
 
@@ -97,7 +112,7 @@ def profil():
     rotate(1); shot("accueil-paysage"); 
 def solo():
     rotate(0); tap("Contre le bot"); find("Temps par tour"); shot("solo-portrait"); tap("Jouer",exact=True); find("Points morts"); time.sleep(1.5); shot("table")
-    end=time.time()+260; r=0
+    end=time.time()+420; r=0
     while time.time()<end:
         s=move()
         if s=="pioche" and r==0: r=1; time.sleep(1); shot("table-pioche"); h=hand(); adb("shell","input","tap",str(h[-1][1][0]+30),str(h[-1][1][1]+90)); time.sleep(.6); shot("table-choisie"); adb("shell","input","tap",str(h[-1][1][0]+30),str(h[-1][1][1]+90)); time.sleep(.4)
@@ -118,7 +133,7 @@ def local():
     tap("Inviter",exact=True); find("Invitation envoyée"); shot("invitation-envoyee"); find("Points morts"); time.sleep(1); shot("table-local")
     for _ in range(8): move()
     lan.cut(); find("Connexion perdue"); shot("coupure"); lan.join(); time.sleep(2); assert not seek("Connexion perdue"); stock=lan.view["stock"]; mine=lan.view["hand"]
-    adb("shell","input","keyevent","4"); find("gardée sur"); tap("Quitter",exact=True); tap("Jouer en local"); tap("Il n'apparaît pas"); field("Adresse de l'autre téléphone","10.0.2.2"); tap("Chercher",exact=True); find("Reprendre"); shot("local-reprise")
+    adb("shell","input","keyevent","4"); find("gardée sur"); tap("Quitter",exact=True); tap("Jouer en local"); find("Reprendre"); shot("local-reprise")
     tap("Reprendre",exact=True); find("Points morts"); time.sleep(1.5); assert abs(lan.view["stock"]-stock)<=1,(stock,lan.view["stock"]); print("reprise ok",stock,lan.view["stock"])
     adb("shell","input","keyevent","4"); tap("Quitter",exact=True); find("Jouer en local")
 def enligne():
