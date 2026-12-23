@@ -171,7 +171,7 @@ fun GameButton(
                 val edge = 1.5.dp.toPx()
                 drawRoundRect(
                     Brush.verticalGradient(listOf(Color.White.copy(alpha = if (enabled) .75f else .25f), Color.Transparent), y, y + face.height * .7f),
-                    Offset(edge, y + edge), Size(face.width - 2 * edge, face.height - 2 * edge), r, Stroke(edge),
+                    Offset(edge, y + edge), Size(face.width - 2 * edge, face.height - 2 * edge), r, style = Stroke(edge),
                 )
             }
             .padding(start = padding, end = padding, top = 6.dp, bottom = 11.dp),
@@ -237,7 +237,7 @@ fun ActionButton(label: String, glow: Glow, modifier: Modifier = Modifier, detai
                 val edge = 2.dp.toPx()
                 drawRoundRect(
                     Brush.verticalGradient(listOf(Color.White, glow.light.copy(alpha = .4f)), y, y + face.height),
-                    Offset(edge / 2, y + edge / 2), Size(face.width - edge, face.height - edge), r, Stroke(edge),
+                    Offset(edge / 2, y + edge / 2), Size(face.width - edge, face.height - edge), r, style = Stroke(edge),
                 )
             }.padding(bottom = 6.dp),
         contentAlignment = Alignment.Center,
