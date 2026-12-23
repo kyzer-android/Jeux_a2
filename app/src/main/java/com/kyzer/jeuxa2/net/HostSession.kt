@@ -1,13 +1,13 @@
 package com.kyzer.jeuxa2.net
 
 import com.kyzer.jeuxa2.core.GameDef
+import com.kyzer.jeuxa2.core.TurnClock
 import com.kyzer.jeuxa2.core.TwoPlayerGame
 import org.json.JSONObject
 import java.io.IOException
 import java.net.ServerSocket
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
-import java.util.concurrent.TimeUnit
 
 /**
  * Côté hôte : détient la partie, valide les coups et diffuse à chacun sa vue.
@@ -17,30 +17,42 @@ class HostSession(
     private val def: GameDef,
     private val me: Identity,
     saved: JSONObject?,
-    port: Int = Protocol.PORT,
+    /** Temps par tour, 0 = sans limite. Une partie reprise garde son réglage. */
+    turnMs: Long = 0,
+    /** Null pour une partie en ligne : les messages arrivent alors par [receive]. */
+    port: Int? = Protocol.GAME_PORT,
+    /** Joueur invité ; s'il est connu, personne d'autre ne peut prendre sa place. */
+    invited: Peer? = null,
     private val onState: (SessionState) -> Unit,
     /** Appelé à chaque changement ; null quand il n'y a plus rien à reprendre. */
     private val onSave: (JSONObject?) -> Unit,
 ) : Session {
 
     private val exec = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "jeux-hote").apply { isDaemon = true } }
-    private val server: ServerSocket = try {
-        ServerSocket(port)
-    } catch (_: IOException) {
-        ServerSocket(0) // Port habituel occupé : on en prend un libre.
+    private val server: ServerSocket? = port?.let {
+        try {
+            ServerSocket(it)
+        } catch (_: IOException) {
+            ServerSocket(0) // Port habituel occupé : on en prend un libre.
+        }
     }
 
     // Rempli dès l'arrivée de l'invité, ou d'emblée pour une partie reprise.
     private var game: TwoPlayerGame? = saved?.let { def.restore(it.getJSONObject("state")) }
-    private var guestId: String? = saved?.getString("guestId")
-    private var guestName: String = saved?.getString("guestName") ?: ""
-    private var guest: LineConnection? = null
+    private var guestId: String? = saved?.getString("guestId") ?: invited?.id
+    private var guestName: String = saved?.getString("guestName") ?: invited?.name ?: ""
+    private var guestAvatar: String = saved?.optString("guestAvatar") ?: invited?.avatar ?: ""
+    private var guest: Link? = null
+    private val turnMs = saved?.optLong("turnMs") ?: turnMs
+    private val clock = TurnClock(exec, this.turnMs) {
+        game?.playForTimeout()
+        publish()
+    }
 
-    val port: Int get() = server.localPort
+    val port: Int get() = server?.localPort ?: 0
 
     init {
-        exec.scheduleWithFixedDelay({ guest?.send(PING) }, Protocol.PING_MS, Protocol.PING_MS, TimeUnit.MILLISECONDS)
-        Thread({ acceptLoop() }, "jeux-accueil").apply { isDaemon = true }.start()
+        server?.let { Thread({ acceptLoop(it) }, "jeux-accueil").apply { isDaemon = true }.start() }
         run { publish() }
     }
 
@@ -53,7 +65,7 @@ class HostSession(
             exec.shutdown()
         }
         try {
-            server.close()
+            server?.close()
         } catch (_: IOException) {
         }
     }
@@ -66,14 +78,14 @@ class HostSession(
         }
     }
 
-    private fun acceptLoop() {
+    private fun acceptLoop(server: ServerSocket) {
         while (!server.isClosed) {
             try {
                 val socket = server.accept()
                 LineConnection(
                     socket,
-                    onMessage = { c, m -> run { receive(c, m) } },
-                    onClosed = { c -> run { if (c === guest) { guest = null; publish() } } },
+                    onMessage = { c, m -> receive(c, m) },
+                    onClosed = { c -> lost(c) },
                 ).start()
             } catch (_: IOException) {
                 // Fermeture du serveur, ou connexion avortée : la boucle retestera isClosed.
@@ -81,7 +93,18 @@ class HostSession(
         }
     }
 
-    private fun receive(c: LineConnection, m: JSONObject) {
+    /** Un message de l'autre joueur, arrivé par [c]. */
+    fun receive(c: Link, m: JSONObject) = run { handle(c, m) }
+
+    /** Le canal [c] est coupé. */
+    fun lost(c: Link) = run {
+        if (c === guest) {
+            guest = null
+            publish()
+        }
+    }
+
+    private fun handle(c: Link, m: JSONObject) {
         if (c !== guest) {
             if (m.optString("t") == "hello") welcome(c, m) else c.close()
             return
@@ -89,7 +112,7 @@ class HostSession(
         if (m.optString("t") == "act") m.optJSONObject("a")?.let { play(1, it) }
     }
 
-    private fun welcome(c: LineConnection, m: JSONObject) {
+    private fun welcome(c: Link, m: JSONObject) {
         val id = m.optString("id")
         val refusal = when {
             id.isEmpty() -> "Connexion invalide."
@@ -108,6 +131,7 @@ class HostSession(
         old?.close()
         guestId = id
         guestName = m.optString("name").take(20).ifBlank { "Invité" }
+        guestAvatar = m.optString("avatar").take(20)
         if (game == null) game = def.create()
         publish()
     }
@@ -122,16 +146,22 @@ class HostSession(
     private fun publish() {
         val g = game
         if (g == null) {
-            onState(SessionState.Waiting(server.localPort))
+            onState(SessionState.Waiting)
             return
         }
+        // Le chrono s'arrête tant que l'autre joueur est déconnecté.
+        clock.update(g.turnKey, run = guest != null)
+        val time = clock.snapshot()
         guest?.send(
-            JSONObject().put("t", "state").put("game", def.id).put("host", me.name).put("view", g.viewFor(1))
+            JSONObject().put("t", "state").put("game", def.id).put("host", me.name).put("avatar", me.avatar)
+                .put("view", g.viewFor(1))
+                .apply { time?.let { put("left", it.leftMs).put("total", it.totalMs) } }
         )
         onSave(
             if (g.finished) null
-            else JSONObject().put("game", def.id).put("guestId", guestId).put("guestName", guestName).put("state", g.save())
+            else JSONObject().put("game", def.id).put("guestId", guestId).put("guestName", guestName)
+                .put("guestAvatar", guestAvatar).put("turnMs", turnMs).put("state", g.save())
         )
-        onState(SessionState.Playing(def.id, guestName, guest != null, g.viewFor(0)))
+        onState(SessionState.Playing(def.id, guestName, guestAvatar, guest != null, g.viewFor(0), time))
     }
 }

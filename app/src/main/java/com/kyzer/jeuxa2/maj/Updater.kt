@@ -18,7 +18,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-data class NewVersion(val code: Int, val name: String, val tag: String, val sha256: String)
+data class NewVersion(val code: Int, val name: String, val sha256: String)
 
 sealed interface UpdateState {
     data object Checking : UpdateState
@@ -31,11 +31,11 @@ sealed interface UpdateState {
 }
 
 /**
- * Mise à jour obligatoire. Chaque publication GitHub contient l'APK et un petit
- * version.json ; si son numéro est plus grand que le nôtre, l'app reste bloquée
- * sur l'écran de mise à jour.
+ * Mise à jour obligatoire, comme sur App-visio : l'image du serveur contient l'APK et son
+ * numéro de version. S'il est plus grand que le nôtre, l'app reste bloquée sur l'écran de
+ * mise à jour. Serveur injoignable : on peut jouer.
  */
-class Updater(private val context: Context) {
+class Updater(private val context: Context, private val server: () -> String) {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Checking)
     val state: StateFlow<UpdateState> = _state
     private var lastCheck = 0L
@@ -46,20 +46,17 @@ class Updater(private val context: Context) {
         if (_state.value !is UpdateState.Checking && _state.value !is UpdateState.Ok) return
         if (now - lastCheck < RECHECK_MS) return
         lastCheck = now
-        if (BuildConfig.DEBUG) {
-            _state.value = UpdateState.Ok
-            return
-        }
         val latest = withContext(Dispatchers.IO) { fetchLatest() }
         _state.value =
             if (latest != null && latest.code > BuildConfig.VERSION_CODE) UpdateState.Required(latest) else UpdateState.Ok
     }
 
     private fun fetchLatest(): NewVersion? = try {
-        val http = open("$RELEASES/latest/download/version.json", timeout = 4_000)
+        val http = open("${server()}/api/app/version", timeout = 4_000)
         try {
             val j = JSONObject(http.inputStream.bufferedReader().readText())
-            NewVersion(j.getInt("versionCode"), j.getString("versionName"), j.getString("tag"), j.getString("sha256"))
+            if (!j.optBoolean("available")) null
+            else NewVersion(j.getInt("versionCode"), j.getString("versionName"), j.getString("sha256"))
         } finally {
             http.disconnect()
         }
@@ -84,7 +81,7 @@ class Updater(private val context: Context) {
         val dir = File(context.cacheDir, "maj").apply { deleteRecursively(); mkdirs() }
         val apk = File(dir, "JeuxA2-${v.code}.apk")
         val sha = MessageDigest.getInstance("SHA-256")
-        val http = open("$RELEASES/download/${v.tag}/JeuxA2.apk", timeout = 15_000)
+        val http = open("${server()}/api/app/apk", timeout = 15_000)
         try {
             val total = http.contentLengthLong
             var read = 0L
@@ -131,7 +128,6 @@ class Updater(private val context: Context) {
     }
 
     private companion object {
-        const val RELEASES = "https://github.com/${BuildConfig.REPO}/releases"
-        const val RECHECK_MS = 30 * 60 * 1000L
+        const val RECHECK_MS = 60 * 1000L
     }
 }

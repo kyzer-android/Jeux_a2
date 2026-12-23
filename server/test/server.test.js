@@ -1,0 +1,175 @@
+'use strict';
+
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { once } = require('node:events');
+const { test } = require('node:test');
+const { WebSocket } = require('ws');
+const { createServer } = require('../server');
+
+const start = async (t, options = {}) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jeux-'));
+  const server = createServer({ password: 'secret', dataDir: dir, appDir: path.join(dir, 'app'), log: { error: () => {} }, ...options });
+  server.listen(0);
+  await once(server, 'listening');
+  t.after(() => server.stop());
+  return { port: server.address().port, dir };
+};
+
+/** Un faux téléphone : garde les messages reçus et sait attendre le suivant d'un type donné. */
+const phone = async (port, id, name, password = 'secret') => {
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  const queue = [];
+  const waiting = [];
+  socket.on('message', (raw) => {
+    const m = JSON.parse(raw);
+    const i = waiting.findIndex((w) => w.match(m));
+    if (i >= 0) waiting.splice(i, 1)[0].done(m);
+    else queue.push(m);
+  });
+  await once(socket, 'open');
+  const p = {
+    socket,
+    queue,
+    send: (m) => socket.send(JSON.stringify(m)),
+    next: (type, where = () => true) => {
+      const match = (m) => m.t === type && where(m);
+      const i = queue.findIndex(match);
+      if (i >= 0) return Promise.resolve(queue.splice(i, 1)[0]);
+      return new Promise((done, fail) => {
+        const timer = setTimeout(() => fail(new Error(`${name} attend « ${type} », a reçu ${JSON.stringify(queue)}`)), 3000);
+        waiting.push({ match, done: (m) => { clearTimeout(timer); done(m); } });
+      });
+    },
+  };
+  p.send({ t: 'auth', password, id, name, avatar: 'renard' });
+  return p;
+};
+
+const table = async (port) => {
+  const a = await phone(port, 'A', 'Alice');
+  const b = await phone(port, 'B', 'Bob');
+  await b.next('welcome');
+  a.send({ t: 'invite', to: 'B', game: 'gin-rami' });
+  const { invite, from, game } = await b.next('invite');
+  assert.deepStrictEqual([from.name, game], ['Alice', 'gin-rami']);
+  b.send({ t: 'accept', invite });
+  const [sa, sb] = await Promise.all([a.next('start'), b.next('start')]);
+  assert.deepStrictEqual([sa.role, sb.role, sa.peer.name, sa.table], ['host', 'guest', 'Bob', sb.table]);
+  return { a, b, id: sa.table };
+};
+
+test('mauvais mot de passe refusé, puis blocage après dix essais', async (t) => {
+  const { port } = await start(t);
+  for (let i = 0; i < 10; i++) assert.match((await (await phone(port, 'X', 'Eve', 'non')).next('refused')).why, /incorrect/);
+  assert.match((await (await phone(port, 'X', 'Eve', 'secret')).next('refused')).why, /Trop/);
+});
+
+test('invitation, relais dans les deux sens, coupure et retour', async (t) => {
+  const { port } = await start(t);
+  const { a, b, id } = await table(port);
+  a.send({ t: 'relay', table: id, m: { x: 1 } });
+  assert.deepStrictEqual((await b.next('relay')).m, { x: 1 });
+  b.send({ t: 'relay', table: id, m: { y: 2 } });
+  assert.deepStrictEqual((await a.next('relay')).m, { y: 2 });
+
+  b.socket.terminate();
+  assert.strictEqual((await a.next('peer')).online, false);
+  const b2 = await phone(port, 'B', 'Bob');
+  b2.send({ t: 'rejoin', table: id });
+  assert.strictEqual((await a.next('peer')).online, true);
+  assert.strictEqual((await b2.next('peer')).online, true);
+  a.send({ t: 'relay', table: id, m: { x: 3 } });
+  assert.deepStrictEqual((await b2.next('relay')).m, { x: 3 });
+
+  a.send({ t: 'leave', table: id });
+  await b2.next('table-end');
+});
+
+test("un tiers ne peut ni lire ni écrire à la table des autres", async (t) => {
+  const { port } = await start(t);
+  const { b, id } = await table(port);
+  const eve = await phone(port, 'E', 'Eve');
+  await eve.next('welcome');
+  eve.send({ t: 'relay', table: id, m: { triche: true } });
+  eve.send({ t: 'rejoin', table: id });
+  await eve.next('table-end');
+  assert.ok(!b.queue.some((m) => m.t === 'relay'));
+  eve.send({ t: 'invite', to: 'B', game: 'gin-rami' });
+  assert.match((await eve.next('invite-failed')).why, /déjà en partie/);
+});
+
+test('refus, annulation et absence de réponse', async (t) => {
+  const { port } = await start(t, { inviteMs: 200 });
+  const a = await phone(port, 'A', 'Alice');
+  const b = await phone(port, 'B', 'Bob');
+  await b.next('welcome');
+  a.send({ t: 'invite', to: 'B', game: 'g' });
+  b.send({ t: 'decline', invite: (await b.next('invite')).invite });
+  assert.match((await a.next('invite-failed')).why, /refusé/);
+  a.send({ t: 'invite', to: 'B', game: 'g' });
+  await b.next('invite');
+  a.send({ t: 'cancel' });
+  await b.next('invite-end');
+  a.send({ t: 'invite', to: 'B', game: 'g' });
+  await b.next('invite');
+  assert.match((await a.next('invite-failed')).why, /pas répondu/);
+  await b.next('invite-end');
+});
+
+test('app fermée : alerte, puis invitation retrouvée à l\'ouverture', async (t) => {
+  const sent = [];
+  const { port } = await start(t, { pusher: { send: async (token, data) => sent.push([token, data]) } });
+  const b = await phone(port, 'B', 'Bob');
+  await b.next('welcome');
+  b.send({ t: 'fcm', token: 'jeton-bob' });
+  b.send({ t: 'ping' });
+  await b.next('pong');
+  b.socket.terminate();
+  const a = await phone(port, 'A', 'Alice');
+  const list = await a.next('players', (m) => m.list.some((p) => p.id === 'B' && !p.online));
+  assert.strictEqual(list.list[0].reachable, true);
+  a.send({ t: 'invite', to: 'B', game: 'gin-rami' });
+  await a.next('invited');
+  const again = await phone(port, 'B', 'Bob');
+  const { invite } = await again.next('invite');
+  assert.strictEqual(sent[0][0], 'jeton-bob');
+  assert.deepStrictEqual([sent[0][1].type, sent[0][1].name, sent[0][1].invite], ['invite', 'Alice', invite]);
+  assert.ok(!JSON.stringify(list).includes('jeton-bob'));
+  again.send({ t: 'accept', invite });
+  await a.next('start');
+});
+
+test('app fermée sans notification possible : on le dit tout de suite', async (t) => {
+  const { port } = await start(t);
+  const b = await phone(port, 'B', 'Bob');
+  await b.next('welcome');
+  b.socket.terminate();
+  const a = await phone(port, 'A', 'Alice');
+  await a.next('players', (m) => m.list.some((p) => p.id === 'B' && !p.online));
+  a.send({ t: 'invite', to: 'B', game: 'g' });
+  assert.match((await a.next('invite-failed')).why, /ne peut pas être alerté/);
+});
+
+test('mise à jour : version et APK servis sans mot de passe', async (t) => {
+  const { port, dir } = await start(t);
+  const get = (p) => fetch(`http://127.0.0.1:${port}${p}`);
+  assert.deepStrictEqual(await (await get('/api/app/version')).json(), { available: false });
+  assert.strictEqual((await get('/api/app/apk')).status, 404);
+  fs.mkdirSync(path.join(dir, 'app'));
+  fs.writeFileSync(path.join(dir, 'app/jeux-a2.apk'), 'APK!');
+  fs.writeFileSync(path.join(dir, 'app/version.json'), '{"versionCode":7,"versionName":"1.7","sha256":"abc"}');
+  assert.deepStrictEqual(await (await get('/api/app/version')).json(), { available: true, versionCode: 7, versionName: '1.7', sha256: 'abc', size: 4 });
+  assert.strictEqual(await (await get('/api/app/apk')).text(), 'APK!');
+});
+
+test('messages invalides sans effet', async (t) => {
+  const { port } = await start(t);
+  const a = await phone(port, 'A', 'Alice');
+  await a.next('welcome');
+  for (const m of [{ t: 'constructor' }, { t: 'relay' }, { t: 'accept' }, { t: 'invite', to: {} }, { t: 'leave', table: null }, 5]) a.send(m);
+  a.send({ t: 'ping' });
+  await a.next('pong');
+});

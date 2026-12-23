@@ -25,6 +25,9 @@ data class GinView(
     val hand: List<Int>,
     val oppCount: Int,
     val top: Int?,
+    /** Carte juste sous le dessus de la défausse. */
+    val under: Int?,
+    val handNo: Int,
     val stock: Int,
     val turn: Int,
     val dealer: Int,
@@ -36,6 +39,8 @@ data class GinView(
     val eventType: String,
     val eventWho: Int,
     val eventCard: Int?,
+    /** Coup joué par le chrono, pas par le joueur. */
+    val eventAuto: Boolean,
     val ready: List<Int>,
     val result: GinResult?,
 ) {
@@ -52,6 +57,8 @@ data class GinView(
             hand = j.getJSONArray("hand").ints(),
             oppCount = j.getInt("oppCount"),
             top = j.card("top"),
+            under = j.card("under"),
+            handNo = j.getInt("handNo"),
             stock = j.getInt("stock"),
             turn = j.getInt("turn"),
             dealer = j.getInt("dealer"),
@@ -63,6 +70,7 @@ data class GinView(
             eventType = j.getJSONObject("event").getString("t"),
             eventWho = j.getJSONObject("event").getInt("who"),
             eventCard = j.getJSONObject("event").card("c"),
+            eventAuto = j.getJSONObject("event").optBoolean("auto"),
             ready = j.getJSONArray("ready").ints(),
             result = j.optJSONObject("result")?.let(::result),
         )

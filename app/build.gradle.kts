@@ -1,3 +1,5 @@
+import groovy.json.JsonSlurper
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -5,6 +7,21 @@ plugins {
 
 // Fourni par GitHub Actions (numéro du build). En local : 1.
 val buildNumber = (findProperty("buildNumber") as String?)?.toInt() ?: 1
+
+// Notifications : valeurs lues dans app/google-services.json s'il est là (jamais dans le dépôt). Sinon, pas d'alerte.
+val firebase: Map<String, String> = file("google-services.json").takeIf { it.exists() }?.let { f ->
+    val json = JsonSlurper().parse(f) as Map<*, *>
+    val project = json["project_info"] as Map<*, *>
+    val client = (json["client"] as List<*>).map { it as Map<*, *> }.firstOrNull {
+        ((it["client_info"] as Map<*, *>)["android_client_info"] as Map<*, *>)["package_name"] == "com.kyzer.jeuxa2"
+    } ?: error("google-services.json ne contient pas l'app com.kyzer.jeuxa2")
+    mapOf(
+        "FB_APP_ID" to (client["client_info"] as Map<*, *>)["mobilesdk_app_id"].toString(),
+        "FB_API_KEY" to ((client["api_key"] as List<*>).first() as Map<*, *>)["current_key"].toString(),
+        "FB_PROJECT" to project["project_id"].toString(),
+        "FB_SENDER" to project["project_number"].toString(),
+    )
+} ?: emptyMap()
 
 android {
     namespace = "com.kyzer.jeuxa2"
@@ -16,32 +33,33 @@ android {
         targetSdk = 34
         versionCode = buildNumber
         versionName = "1.$buildNumber"
-        // Dépôt où l'app cherche ses mises à jour.
-        buildConfigField("String", "REPO", "\"kyzer-android/Jeux_a2\"")
+        for (key in listOf("FB_APP_ID", "FB_API_KEY", "FB_PROJECT", "FB_SENDER")) {
+            buildConfigField("String", key, "\"${firebase[key].orEmpty()}\"")
+        }
     }
 
     signingConfigs {
-        create("release") {
-            // Variables définies par le workflow à partir des secrets GitHub.
-            System.getenv("KEYSTORE_FILE")?.let { path ->
-                storeFile = file(path)
-                storeType = "PKCS12"
-                storePassword = System.getenv("KEYSTORE_PASSWORD")
-                keyAlias = "jeuxa2"
-                keyPassword = System.getenv("KEYSTORE_PASSWORD")
-            }
+        // Clé de debug fixe, versionnée comme sur App-visio : sans elle, chaque build serait signé
+        // différemment et Android refuserait la mise à jour par-dessus l'ancienne version.
+        create("fixe") {
+            storeFile = rootProject.file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
         }
     }
 
     buildTypes {
         debug {
-            // S'installe à côté de la vraie app, sans mise à jour automatique.
+            // Pour l'émulateur : s'installe à côté de la vraie app et parle à un serveur local.
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-test"
+            buildConfigField("String", "SERVER", "\"http://10.0.2.2:47310\"")
         }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.getByName("fixe")
+            buildConfigField("String", "SERVER", "\"https://game.maisondrusch.duckdns.org\"")
         }
     }
 
@@ -66,6 +84,9 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.7.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.firebase:firebase-messaging:24.0.0")
 
     testImplementation("junit:junit:4.13.2")
     // Le org.json d'Android est vide dans les tests JVM : on prend le vrai.
