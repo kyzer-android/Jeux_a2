@@ -3,6 +3,7 @@ package com.kyzer.jeuxa2
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.kyzer.jeuxa2.audio.LiveKitVoice
 import com.kyzer.jeuxa2.core.Catalogue
 import com.kyzer.jeuxa2.core.Effects
 import com.kyzer.jeuxa2.core.Finished
@@ -76,7 +77,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
     /** Vrai pendant une partie en ligne, si le serveur sait relier un appel. */
     val canTalk = MutableStateFlow(false)
 
-    private val call = VoiceCall(
+    private val call: VoiceCall = VoiceCall(
         engine = LiveKitVoice(app, onJoined = { voiceJoined() }, onLost = { voiceLost() }),
         say = { word -> relay?.send(JSONObject().put("t", "voice").put("a", word)) },
         requestAccess = { online.table?.let { online.send(JSONObject().put("t", "voice").put("table", it)) } },
@@ -86,8 +87,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         onChange = { onVoiceChange(it) },
     )
 
-    private fun voiceJoined() = call.joined()
-    private fun voiceLost() = call.lost()
+    private fun voiceJoined() {
+        call.joined()
+    }
+
+    private fun voiceLost() {
+        call.lost()
+    }
 
     private fun onVoiceChange(state: VoiceState) {
         if (state.step == VoiceStep.ASKED && voice.value.step != VoiceStep.ASKED) {

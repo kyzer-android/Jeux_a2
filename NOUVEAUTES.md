@@ -4,7 +4,7 @@ Modifier ce fichier sur `main` ou `gin-rami` lance la publication (voir `.github
 
 ## Se parler en jouant
 
-- Appel audio pendant une partie en ligne : un micro près de l'adversaire, l'autre accepte ou refuse
+- Appel audio pendant une partie en ligne : un micro près de l'adversaire ; l'autre accepte ou refuse
 - Un seul bouton coupe le micro et le son, et l'autre en est prévenu
 - Mise à jour confiée directement à l'installateur d'Android, même si une autre app ouvre les APK
 
