@@ -5,6 +5,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -118,9 +119,12 @@ private class SetBox(val row: Int, val set: Int, val left: Float, val right: Flo
 
 /** Où ira la tuile tenue si on la lâche ici. */
 private sealed interface Drop {
-    data class OnRack(val slot: Int) : Drop
-    data class InSet(val row: Int, val set: Int, val at: Int) : Drop
-    data class Apart(val row: Int, val index: Int) : Drop
+    /** Les tuiles qui bougent : celle que l'on tient, ou toute la combinaison formée à laquelle elle appartient. */
+    val tiles: List<Int>
+
+    data class OnRack(val slot: Int, override val tiles: List<Int>) : Drop
+    data class InSet(val row: Int, val set: Int, val at: Int, override val tiles: List<Int>) : Drop
+    data class Apart(val row: Int, val index: Int, override val tiles: List<Int>) : Drop
 }
 
 /** Tout ce qui est affiché, avec sa place exacte. */
@@ -167,16 +171,28 @@ private class Scene(val rows: Rows, val line: List<Int?>) {
         t to dx * dx + dy * dy
     }.minByOrNull { it.second }?.takeIf { it.second <= 12f * 12f }?.first
 
-    /** [center] : milieu de la tuile tenue. [allowed] : cette combinaison peut-elle recevoir la tuile ? */
-    fun dropAt(center: Offset, tile: Int, mine: Boolean, allowed: (List<Int>) -> Boolean): Drop? {
-        if (center.y > RACK_Y - 6f) return if (mine) Drop.OnRack(slotAt(center)) else null
+    /**
+     * [center] : milieu de la tuile tenue. [group] : la combinaison formée sur le chevalet qui la suit, ou la tuile seule.
+     * [allowed] : cette combinaison de la table peut-elle recevoir une tuile ?
+     */
+    fun dropAt(center: Offset, tile: Int, group: List<Int>, mine: Boolean, allowed: (List<Int>) -> Boolean): Drop? {
+        val alone = listOf(tile)
+        // Sur le chevalet, on range tuile par tuile, même dans une combinaison formée.
+        if (center.y > RACK_Y - 6f) return if (mine) Drop.OnRack(slotAt(center), alone) else null
         val row = ((center.y - TABLE_Y) / pitch).toInt().coerceIn(0, rowCount - 1)
-        if (row >= rows.size) return Drop.Apart(rows.size, 0)
+        if (row >= rows.size) return Drop.Apart(rows.size, 0, group)
+        val apart = Drop.Apart(row, boxes.filter { it.row == row && (it.left + it.right) / 2 < center.x }.maxOfOrNull { it.set + 1 } ?: 0, group)
+        if (group.size > 1) {
+            // Une combinaison entière va à part, sauf si l'on vise précisément une autre qui l'accepte.
+            val box = boxes.firstOrNull { it.row == row && center.x in it.left..it.right }?.takeIf { allowed(it.tiles) } ?: return apart
+            val moved = Board.accepted(box.tiles, group, tile) ?: return apart
+            return Drop.InSet(row, box.set, ((center.x - box.left) / tileW).roundToInt().coerceIn(0, box.tiles.size), moved)
+        }
         val near = boxes.filter { it.row == row && it.tiles != listOf(tile) }
             .map { it to maxOf(it.left - center.x, 0f, center.x - it.right) }.minByOrNull { it.second }
         if (near != null && near.second <= tileW * .8f && allowed(near.first.tiles))
-            return Drop.InSet(row, near.first.set, ((center.x - near.first.left) / tileW).roundToInt().coerceIn(0, near.first.tiles.size))
-        return Drop.Apart(row, boxes.filter { it.row == row && (it.left + it.right) / 2 < center.x }.maxOfOrNull { it.set + 1 } ?: 0)
+            return Drop.InSet(row, near.first.set, ((center.x - near.first.left) / tileW).roundToInt().coerceIn(0, near.first.tiles.size), alone)
+        return apart
     }
 
     /** Cadre qui s'éclaire là où la tuile va tomber : (coin, taille). */
@@ -188,11 +204,12 @@ private class Scene(val rows: Rows, val line: List<Int?>) {
         is Drop.Apart -> {
             val before = boxes.lastOrNull { it.row == drop.row && it.set < drop.index }
             val after = boxes.firstOrNull { it.row == drop.row && it.set >= drop.index }
-            val x = if (before == null && after == null) TABLE_X + (TABLE_W - tileW) / 2
-            else if (before == null) after!!.left - tileW * 1.4f
+            val w = tileW * drop.tiles.size
+            val x = if (before == null && after == null) TABLE_X + (TABLE_W - w) / 2
+            else if (before == null) after!!.left - w - tileW * .4f
             else if (after == null) before.right + tileW * .4f
-            else (before.right + after.left - tileW) / 2
-            Offset(x, rowY(drop.row)) to Size(tileW, tileH)
+            else (before.right + after.left - w) / 2
+            Offset(x.coerceIn(TABLE_X, maxOf(TABLE_X, TABLE_X + TABLE_W - w)), rowY(drop.row)) to Size(w, tileH)
         }
     }
 }
@@ -203,8 +220,17 @@ private class TilePose(start: Spot) {
     val w = Animatable(start.w)
 }
 
-private class HeldTile(val tile: Int, start: Offset) {
+/** La tuile sous le doigt, et la combinaison [group] qui la suit quand elle passe sur la table. */
+private class HeldTile(val tile: Int, val group: List<Int>, val w: Float, start: Offset) {
     var at by mutableStateOf(start)
+
+    /** Place d'une tuile du groupe : à son rang, à côté de celle que l'on tient. */
+    fun placeOf(t: Int) = at + Offset((group.indexOf(t) - group.indexOf(tile)) * w * HELD, 0f)
+
+    companion object {
+        /** Agrandissement d'une tuile tenue. */
+        const val HELD = 1.12f
+    }
 }
 
 @Composable
@@ -268,9 +294,9 @@ fun RamiTable(v: RamiView, s: SessionState.Playing, vm: AppViewModel, onLeave: (
             is Drop.InSet -> {
                 val from = rows.getOrNull(target.row)?.getOrNull(target.set)?.indexOf(tile) ?: -1
                 val at = if (from in 0 until target.at) target.at - 1 else target.at
-                show(Board.insert(Board.without(rows, tile), tile, target.row, target.set, at))
+                show(if (target.tiles.size > 1) Board.join(rows, target.tiles, target.row, target.set) else Board.insert(Board.without(rows, tile), tile, target.row, target.set, at))
             }
-            is Drop.Apart -> show(Board.add(Board.without(rows, tile), listOf(tile), target.row, target.index))
+            is Drop.Apart -> show(Board.add(Board.without(rows, tile), target.tiles, target.row, target.index))
         }
     }
 
@@ -429,46 +455,52 @@ private fun BoxScope.Tiles(
         }
         val wait = if (dealing && !dealt && fromRack) 120L * rackOrder.indexOf(tile) else 0L
         val border = when {
-            held?.tile == tile -> Palette.Or
+            held?.tile == tile || (held != null && target?.tiles?.contains(tile) == true) -> Palette.Or
             tile in wrong -> Color(0xFFFF4B4B)
             tile !in rackOrder && tile !in before -> Palette.Or
             tile == v.drawn && tile in rackOrder -> Color(0xFF1FA8FF)
             else -> null
         }
-        PlacedTile(tile, spot, pose, held?.takeIf { it.tile == tile }, wait, border, measurer)
+        PlacedTile(
+            tile, spot, pose, held?.takeIf { tile in it.group }, follows = held?.tile == tile || target?.tiles?.contains(tile) == true, wait, border, measurer,
+        )
     }
     LaunchedEffect(rows, line) { poses.keys.retainAll(scene.spots.keys) }
 
     TileGestures(
         scene, line, playing, v, mayUse,
+        groupOf = { tile -> line.indexOf(tile).let { i -> formed.firstOrNull { i in it } }?.map { line[it]!! } ?: listOf(tile) },
         onHold = { h, t -> held = h; target = t },
-        onDrop = { tile, at, drop ->
-            // La tuile repart de l'endroit où on l'a lâchée.
-            poses[tile] = TilePose(Spot(at, if (tile in rackOrder) scene.rackW else scene.tileW))
+        onDrop = { h, drop ->
+            // Chaque tuile repart de l'endroit où on l'a lâchée.
+            for (t in (target?.tiles.orEmpty() + h.tile).distinct()) poses[t] = TilePose(Spot(h.placeOf(t), h.w * HeldTile.HELD))
             held = null
             target = null
-            drop?.let { onDrop(tile, it) }
+            drop?.let { onDrop(h.tile, it) }
         },
         onTap = onTap,
     )
 }
 
 @Composable
-private fun PlacedTile(tile: Int, spot: Spot, pose: TilePose, held: HeldTile?, wait: Long, border: Color?, measurer: TextMeasurer) {
+private fun PlacedTile(tile: Int, spot: Spot, pose: TilePose, held: HeldTile?, follows: Boolean, wait: Long, border: Color?, measurer: TextMeasurer) {
     LaunchedEffect(spot, pose) {
         if (wait > 0) delay(wait)
         launch { pose.w.animateTo(spot.w, spring(1f, Spring.StiffnessMediumLow)) }
         pose.at.animateTo(spot.at, spring(.86f, Spring.StiffnessMediumLow))
     }
     val moving = pose.at.isRunning
+    // La tuile tenue colle au doigt ; les autres de sa combinaison la rejoignent, ou retournent à leur place, en glissant.
+    val pull by animateFloatAsState(if (held != null && follows) 1f else 0f, tween(130), label = "suivre")
     TileFace(
         tile,
-        Modifier.zIndex(if (held != null) 32f else if (moving) 15f else 13f).size(spot.w.dp, (spot.w * TILE_RATIO).dp).graphicsLayer {
-            val p = held?.at ?: pose.at.value
+        Modifier.zIndex(if (held != null && follows) 32f else if (moving) 15f else 13f).size(spot.w.dp, (spot.w * TILE_RATIO).dp).graphicsLayer {
+            val near = if (held == null) 0f else if (held.tile == tile) 1f else pull
+            val p = if (held == null) pose.at.value else pose.at.value + (held.placeOf(tile) - pose.at.value) * near
             transformOrigin = TransformOrigin(0f, 0f)
             translationX = p.x * density
             translationY = p.y * density
-            val zoom = if (held != null) 1.12f else pose.w.value / spot.w
+            val zoom = (pose.w.value / spot.w).let { it + (HeldTile.HELD - it) * near }
             scaleX = zoom
             scaleY = zoom
         },
@@ -503,7 +535,7 @@ private fun RackGlow(scene: Scene, line: List<Int?>, formed: List<IntRange>, hel
 @Composable
 private fun TileGestures(
     sceneNow: Scene, lineNow: List<Int?>, playingNow: Boolean, viewNow: RamiView, mayUseNow: (List<Int>) -> Boolean,
-    onHold: (HeldTile, Drop?) -> Unit, onDrop: (Int, Offset, Drop?) -> Unit, onTap: (Int) -> Unit,
+    groupOf: (Int) -> List<Int>, onHold: (HeldTile, Drop?) -> Unit, onDrop: (HeldTile, Drop?) -> Unit, onTap: (Int) -> Unit,
 ) {
     // Le geste vit plus longtemps qu'une recomposition : on lit toujours la version à jour.
     val scene by rememberUpdatedState(sceneNow)
@@ -511,6 +543,7 @@ private fun TileGestures(
     val playing by rememberUpdatedState(playingNow)
     val v by rememberUpdatedState(viewNow)
     val mayUse by rememberUpdatedState(mayUseNow)
+    val group by rememberUpdatedState(groupOf)
     val hold by rememberUpdatedState(onHold)
     val drop by rememberUpdatedState(onDrop)
     val tap by rememberUpdatedState(onTap)
@@ -532,10 +565,10 @@ private fun TileGestures(
                 if (currentEvent.changes.all { !it.pressed }) tap(tile)
                 return@awaitEachGesture
             }
-            val h = HeldTile(tile, start.position / unit - grip)
+            val h = HeldTile(tile, if (inRack) group(tile) else listOf(tile), home.w, start.position / unit - grip)
             fun target(): Drop? {
                 val center = h.at + Offset(home.w / 2, home.w * TILE_RATIO / 2)
-                val d = scene.dropAt(center, tile, mine) { mayUse(it) }
+                val d = scene.dropAt(center, tile, h.group, mine) { mayUse(it) }
                 // Hors de son tour, on ne fait que ranger.
                 return d.takeIf { playing || d is Drop.OnRack }
             }
@@ -546,8 +579,8 @@ private fun TileGestures(
                 hold(h, target())
             }
             // Le tour a pu finir pendant le geste : la tuile n'est peut-être plus là.
-            val valid = finished && scene.spots.containsKey(tile)
-            drop(tile, h.at, if (valid) target() else null)
+            val valid = finished && h.group.all { scene.spots.containsKey(it) }
+            drop(h, if (valid) target() else null)
         }
     })
 }

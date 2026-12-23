@@ -71,6 +71,21 @@ object Board {
         }
     }
 
+    /**
+     * On lâche sur [set] la combinaison [group], tenue par [tile]. Renvoie ce qui y entre : toute la combinaison si elle
+     * la prolonge, sinon la seule tuile tenue si elle y a sa place, sinon null.
+     */
+    fun accepted(set: List<Int>, group: List<Int>, tile: Int): List<Int>? = when {
+        Sets.valid(set + group) -> group
+        set.size >= 3 && (Sets.valid(set + tile) || Sets.split(set + tile, tile) != null) -> listOf(tile)
+        else -> null
+    }
+
+    /** Ajoute plusieurs tuiles d'un coup à la combinaison [set] de la rangée [row]. */
+    fun join(rows: Rows, tiles: List<Int>, row: Int, set: Int): Rows = rows.mapIndexed { r, line ->
+        if (r != row) line else line.mapIndexed { s, old -> if (s != set) old else Sets.tidy(old + tiles) }
+    }
+
     /** Pose des tuiles à part, dans la rangée [row] avant la combinaison [index]. */
     fun add(rows: Rows, tiles: List<Int>, row: Int, index: Int): Rows {
         if (row >= rows.size) return rows + listOf(listOf(tiles))

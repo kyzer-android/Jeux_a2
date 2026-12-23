@@ -77,6 +77,19 @@ class RamicubeTest {
         assertTrue(Sets.formed(t("r4 r3 r5")).isEmpty())
     }
 
+    @Test fun `glisser une combinaison entiere`() {
+        val group = t("r5 r6 r7")
+        // Elle prolonge la suite : tout y entre, dans l'ordre.
+        assertEquals(group, Board.accepted(t("r2 r3 r4"), group, group[1]))
+        assertEquals(rows("n1 b1 o1", "r2 r3 r4 r5 r6 r7 | n9 b9 o9"), Board.join(rows("n1 b1 o1", "r2 r3 r4 | n9 b9 o9"), group, 1, 0))
+        // Seule la tuile tenue y a sa place.
+        assertEquals(t("r7"), Board.accepted(t("n7 b7 o7"), group, t("r7")[0]))
+        // Rien n'y entre : la combinaison ira a part.
+        assertNull(Board.accepted(t("n7 b7 o7"), group, t("r5")[0]))
+        assertNull(Board.accepted(t("r7'"), group, t("r5")[0]))
+        assertEquals(rows("n7 b7 o7 | r5 r6 r7"), Board.add(rows("n7 b7 o7"), group, 0, 1))
+    }
+
     @Test fun `chevalet`() {
         // Une tuile jouee laisse un trou, et y revient si le coup est annule.
         val rack = t("n1 r5 b9")
