@@ -26,7 +26,9 @@ def find(t,wait=20,exact=False):
 def touch(b): adb("shell","input","tap",str((b[0]+b[2])//2),str((b[1]+b[3])//2)); time.sleep(.7)
 def tap(t,**k): touch(find(t,**k))
 def field(label,text):
-    tap(label); adb("shell","input","keyevent","KEYCODE_MOVE_END"); adb("shell","input","keyevent",*["67"]*40); adb("shell","input","text",text); time.sleep(.4); adb("shell","input","keyevent","111"); time.sleep(.6)
+    tap(label); adb("shell","input","keyevent","KEYCODE_MOVE_END"); adb("shell","input","keyevent",*["67"]*40); adb("shell","input","text",text); time.sleep(.5)
+    if b"mInputShown=true" in adb("shell","dumpsys","input_method"): adb("shell","input","keyevent","4")
+    time.sleep(.8)
 def start(): adb("shell","am","start","-n",PKG+"/com.kyzer.jeuxa2.MainActivity")
 def rotate(r): adb("shell","settings","put","system","accelerometer_rotation","0"); adb("shell","settings","put","system","user_rotation",str(r)); time.sleep(2)
 R=["as","2","3","4","5","6","7","8","9","10","valet","dame","roi"]; S=["pique","cœur","trèfle","carreau"]
@@ -59,7 +61,7 @@ class LanBot:
         while True:
             c,_=s.srv.accept(); m=json.loads(c.makefile().readline()); print("voisin recoit",m.get("t"),flush=True)
             if m["t"]=="who": c.sendall((json.dumps(dict(s.me,t="me",port=47801))+"\n").encode()); c.close()
-            elif m["t"]=="invite": s.game=m["port"]; time.sleep(1.5); c.sendall(b'{"t":"accept"}\n'); time.sleep(.3); c.close(); s.join()
+            elif m["t"]=="invite": s.game=m["port"]; time.sleep(6); c.sendall(b'{"t":"accept"}\n'); time.sleep(.3); c.close(); s.join()
     def join(s):
         adb("forward",f"tcp:{s.game}",f"tcp:{s.game}"); k=s.k=socket.create_connection(("127.0.0.1",s.game)); s.send(t="hello",**s.me)
         def ping():
@@ -90,7 +92,7 @@ def cmd(l): robot.stdin.write(l+"\n"); robot.stdin.flush()
 lan=LanBot()
 
 def profil():
-    print(adb("install","-r",apk)); start(); find("Crée ton joueur",wait=60); shot("profil")
+    adb("shell","settings","put","secure","immersive_mode_confirmations","confirmed"); print(adb("install","-r",apk)); start(); find("Crée ton joueur",wait=60); shot("profil")
     field("Ton prénom","Mathieu"); tap("chat",exact=True); shot("profil-rempli"); tap("C'est parti"); find("Jouer en local"); shot("accueil-portrait")
     rotate(1); shot("accueil-paysage"); 
 def solo():

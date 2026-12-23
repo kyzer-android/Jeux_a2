@@ -10,7 +10,7 @@ const fake = { match: 'x', me: 1, hand: [3, 4, 5, 19, 32, 45, 12, 23, 34, 0], op
   phase: 'DRAW', scores: [42, 67], mustStock: false, taken: -1, drawn: -1, event: { t: 'discard', who: 0, c: 21 }, ready: [] };
 const on = (m) => {
   if (m.t !== 'players') console.log(JSON.stringify(m).slice(0, 160));
-  if (m.t === 'invite') setTimeout(() => send({ t: 'accept', invite: m.invite }), 1500);
+  if (m.t === 'invite') setTimeout(() => send({ t: 'accept', invite: m.invite }), 5000);
   if (m.t === 'start') { table = m.table; role = m.role; if (role === 'guest') hello(); }
   if (m.t === 'peer' && m.online && role === 'guest') hello();
   if (m.t === 'relay' && m.m.t === 'hello' && role === 'host') relay({ t: 'state', game: 'gin-rami', host: 'Camille', avatar: 'panda', view: fake, left: 21000, total: 60000 });
