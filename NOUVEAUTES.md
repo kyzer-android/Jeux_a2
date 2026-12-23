@@ -2,6 +2,13 @@
 
 Modifier ce fichier sur `main` ou `gin-rami` lance la publication (voir `.github/workflows/publish.yml`).
 
+## Reprise de partie, chrono et fin de manche
+
+- Les cartes répondent de nouveau après la reprise d'une partie
+- Le chrono s'arrête dès qu'on pose sa carte, et quand l'autre téléphone ne répond plus ; le temps perdu est rendu
+- Une carte ajoutée chez l'adversaire se range à sa place dans la suite
+- Bonus de gin et de contre : « +25 » apparaît après le compte des points et s'y ajoute
+
 ## Corrections
 
 - Déplacer ou rejeter une carte ne renvoie plus les autres sur le talon : elles glissent pour combler le trou
