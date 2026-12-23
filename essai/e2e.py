@@ -45,9 +45,9 @@ def move():
         h=hand(); assert len(h)==11,(len(h),h); c,b=max(h,key=lambda q:-dead([z for z,_ in h if z!=q[0]])*100+min(q[0]%13+1,10))
         # la bande visible d'une carte est a gauche : les suivantes la recouvrent
         adb("shell","input","tap",str(b[0]+30),str((b[1]+b[3])//2)); time.sleep(.5)
-        x=seek("Frapper à") or seek("Gin !",True)
-        if x and x.get("enabled")!="false":
-            touch(box(x)); time.sleep(2); return "frappe"
+        if dead([z for z,_ in h if z!=c])<=10:
+            tap("Frapper à") if dead([z for z,_ in h if z!=c]) else tap("Gin !",exact=True)
+            time.sleep(2); return "frappe"
         tap("Rejeter",exact=True); return "rejette"
     time.sleep(.4); return "attend"
 def dead(h):
@@ -111,7 +111,7 @@ def profil():
     field("Ton prénom","Mathieu"); tap("chat",exact=True); shot("profil-rempli"); tap("C'est parti"); find("Jouer en local"); shot("accueil-portrait")
     rotate(1); shot("accueil-paysage"); 
 def solo():
-    rotate(0); tap("Contre le bot"); find("Temps par tour"); shot("solo-portrait"); tap("Jouer",exact=True); find("Points morts"); time.sleep(1.5); shot("table")
+    rotate(0); tap("Contre le bot"); find("Temps par tour"); shot("solo-portrait"); tap("Sans limite"); tap("Jouer",exact=True); find("Points morts"); time.sleep(1.5); shot("table-sans-chrono")
     end=time.time()+420; r=0
     while time.time()<end:
         s=move()
