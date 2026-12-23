@@ -1,0 +1,108 @@
+== profil
+b'Performing Streamed Install\nSuccess\n'
+capture 1 profil
+capture 2 profil-rempli
+capture 3 accueil-portrait
+capture 4 accueil-paysage
+== solo
+capture 5 solo-portrait
+capture 6 table
+capture 7 table-pioche
+capture 8 table-choisie
+capture 9 INTROUVABLE
+['Talon, 17 cartes', '17', '8 de pique', '8 de cœur', 'Temps restant : 51 secondes', '51', 'Pioche une carte', 'Bot a rejeté : 8 de cœur', 'Points morts', '25', 'Ranger', '0 pts', 'Bot', '0 pts', 'Toi', 'Menu', 'as de pique', '2 de trèfle', '2 de cœur', '3 de carreau', '4 de pique', '6 de cœur', '4 de trèfle', '3 de pique', '3 de cœur', '6 de trèfle']
+Traceback (most recent call last):
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 142, in <module>
+    try: step(nom,f)
+         ~~~~^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 53, in step
+    print("==",name,flush=True); f()
+                                 ~^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 105, in solo
+    find("Main suivante",wait=5); shot("resultat"); tap("Main suivante"); find("Points morts"); time.sleep(1)
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 25, in find
+    shot("INTROUVABLE"); print([x.get("text") or x.get("content-desc") for x in nodes() if x.get("text") or x.get("content-desc")]); raise AssertionError("introuvable : "+t)
+                                                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: introuvable : Main suivante
+capture 10 ECHEC-solo
+== local
+capture 11 local
+voisin recoit who
+capture 12 local-joueur
+voisin recoit invite
+capture 13 invitation-envoyee
+capture 14 table-local
+capture 15 coupure
+capture 16 INTROUVABLE
+['Jouer en local', 'Retour', 'Louise', 'À côté de toi', 'Reprendre', 'Nouvelle', "Il n'apparaît pas ?", 'Adresse de ce téléphone : 10.0.2.16', 'À quoi jouer ?', 'valet de pique', 'dame de cœur', 'Gin rami', '10 cartes, des combinaisons, et le bon moment pour frapper', 'Temps par tour', '30 s', '60 s', 'Sans limite']
+Traceback (most recent call last):
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 142, in <module>
+    try: step(nom,f)
+         ~~~~^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 53, in step
+    print("==",name,flush=True); f()
+                                 ~^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 121, in local
+    adb("shell","input","keyevent","4"); find("gardée sur"); tap("Quitter",exact=True); tap("Jouer en local"); tap("Il n'apparaît pas"); field("Adresse de l'autre téléphone","10.0.2.2"); tap("Chercher",exact=True); find("Reprendre"); shot("local-reprise")
+                                                                                                                                         ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 29, in field
+    tap(label); adb("shell","input","keyevent","KEYCODE_MOVE_END"); adb("shell","input","keyevent",*["67"]*40); adb("shell","input","text",text); time.sleep(.5)
+    ~~~^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 27, in tap
+    def tap(t,**k): touch(find(t,**k))
+                          ~~~~^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 25, in find
+    shot("INTROUVABLE"); print([x.get("text") or x.get("content-desc") for x in nodes() if x.get("text") or x.get("content-desc")]); raise AssertionError("introuvable : "+t)
+                                                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: introuvable : Adresse de l'autre téléphone
+capture 17 ECHEC-local
+== enligne
+capture 18 serveur
+capture 19 refus
+capture 20 INTROUVABLE
+['Jouer en ligne', 'Retour', "Personne pour l'instant. L'autre joueur apparaîtra ici après sa première connexion.", 'Réglages du serveur', 'À quoi jouer ?', 'valet de pique', 'dame de cœur', 'Gin rami', '10 cartes, des combinaisons, et le bon moment pour frapper', 'Temps par tour', '30 s', '60 s', 'Sans limite', 'Règles', 'Afficher']
+Traceback (most recent call last):
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 142, in <module>
+    try: step(nom,f)
+         ~~~~^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 53, in step
+    print("==",name,flush=True); f()
+                                 ~^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 126, in enligne
+    tap("Réglages du serveur"); field("Mot de passe","essai"); tap("Se connecter"); find("Camille"); shot("en-ligne")
+                                                                                    ~~~~^^^^^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 25, in find
+    shot("INTROUVABLE"); print([x.get("text") or x.get("content-desc") for x in nodes() if x.get("text") or x.get("content-desc")]); raise AssertionError("introuvable : "+t)
+                                                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: introuvable : Camille
+capture 21 ECHEC-enligne
+== invite
+capture 22 INTROUVABLE
+['Jeux à 2', 'Mathieu', 'Jouer en local', 'Avec un téléphone sur le même Wi-Fi', 'Jouer en ligne', 'Chacun chez soi, par internet', 'Contre le bot', "Pour s'entraîner seul", 'Version 1.1-test']
+Traceback (most recent call last):
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 142, in <module>
+    try: step(nom,f)
+         ~~~~^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 53, in step
+    print("==",name,flush=True); f()
+                                 ~^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 133, in invite
+    cmd("invite "+moi); find("t'invite"); shot("invitation-recue"); tap("Jouer",exact=True); find("Points morts"); time.sleep(1.5); shot("table-invite"); find("67 pts")
+                        ~~~~^^^^^^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 25, in find
+    shot("INTROUVABLE"); print([x.get("text") or x.get("content-desc") for x in nodes() if x.get("text") or x.get("content-desc")]); raise AssertionError("introuvable : "+t)
+                                                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: introuvable : t'invite
+capture 23 ECHEC-invite
+== maj
+capture 24 maj
+capture 25 maj-prete
+capture 26 maj-android
+ECHECS : 4
+--- serveur
+Jeux à 2 : port 47310, notifications inactives
+
+--- robot
+erreur connect ECONNREFUSED 127.0.0.1:47310
+
