@@ -173,3 +173,16 @@ test('messages invalides sans effet', async (t) => {
   a.send({ t: 'ping' });
   await a.next('pong');
 });
+
+test("page d'accueil dans un navigateur, réponse JSON pour l'app", async (t) => {
+  const { port } = await start(t);
+  const get = (url, accept = '*/*') => fetch(`http://127.0.0.1:${port}${url}`, { headers: { accept }, redirect: 'manual' });
+  const home = await (await get('/')).text();
+  assert.match(home, /Télécharger l'app/);
+  // Tout ce que la page demande au serveur existe.
+  for (const [file] of home.matchAll(/\/site\/[\w.]+/g)) assert.strictEqual((await get(file)).status, 200, file);
+  const lost = await get('/perdu', 'text/html,*/*');
+  assert.deepStrictEqual([lost.status, lost.headers.get('location')], [302, '/']);
+  assert.strictEqual((await get('/perdu')).status, 404);
+  assert.strictEqual((await get('/site/../server.js')).status, 404);
+});
