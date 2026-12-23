@@ -237,6 +237,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         turnSeconds.value = seconds
     }
 
+    /** Temps par tour dans ce jeu : le dernier réglage, s'il y est proposé. */
+    fun turnFor(game: GameDef) = turnSeconds.value.takeIf { it in game.turnChoices } ?: 60
+
     /** Points à atteindre dans le jeu choisi : le dernier réglage, s'il existe pour ce jeu. */
     fun targetFor(game: GameDef) = target.value.takeIf { it in game.targets } ?: game.defaultTarget
 
@@ -306,7 +309,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
             val points = pointsOf(saved, game)
             val host = withContext(Dispatchers.IO) {
                 runCatching {
-                    HostSession(game, identity(), saved, storage.turnSeconds * 1000L, points, invited = to.peer, onState = { onState(gen, it) }, onSave = storage::saveGame)
+                    HostSession(game, identity(), saved, turnFor(game) * 1000L, points, invited = to.peer, onState = { onState(gen, it) }, onSave = storage::saveGame)
                 }.getOrNull()
             }
             if (host == null || gen != generation) {
@@ -411,7 +414,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         screen.value = Screen.Session
         current = if (host) {
             val saved = readResumable()?.takeIf { wantsResume && it.opponentId == peer.id && it.gameId == game }?.data
-            HostSession(def, identity(), saved, storage.turnSeconds * 1000L, targetFor(def), port = null, invited = peer, onState = { onState(gen, it) }, onSave = storage::saveGame)
+            HostSession(def, identity(), saved, turnFor(def) * 1000L, targetFor(def), port = null, invited = peer, onState = { onState(gen, it) }, onSave = storage::saveGame)
                 .also { onlineHost = it }
         } else {
             RelayGuestSession(identity(), link) { onState(gen, it) }.also { onlineGuest = it }
@@ -451,11 +454,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         closeSession()
         val gen = ++generation
         screen.value = Screen.Session
-        current = SoloSession(def, bot, storage.turnSeconds * 1000L, targetFor(def)) { onState(gen, it) }
+        current = SoloSession(def, bot, turnFor(def) * 1000L, targetFor(def)) { onState(gen, it) }
     }
 
     fun act(type: String, card: Int = -1) {
-        current?.act(JSONObject().put("t", type).put("c", card))
+        act(JSONObject().put("t", type).put("c", card))
+    }
+
+    fun act(action: JSONObject) {
+        current?.act(action)
     }
 
     private fun closeSession() {

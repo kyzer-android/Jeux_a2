@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.kyzer.jeuxa2.AppViewModel
 import com.kyzer.jeuxa2.core.Clock
+import com.kyzer.jeuxa2.core.GameDef
 import com.kyzer.jeuxa2.core.Sfx
 import com.kyzer.jeuxa2.ginrami.GinRamiDef
 import com.kyzer.jeuxa2.ginrami.GinResult
@@ -178,7 +179,7 @@ fun GinTable(v: GinView, s: SessionState.Playing, vm: AppViewModel, onLeave: () 
         }
         // Toucher l'écran accélère la distribution.
         if (!deal.done) Box(Modifier.fillMaxSize().zIndex(40f).pointerInput(deal) { detectTapGestures { deal.fast = true } })
-        if (menu) TableMenu(vm, onClose = { menu = false }, onLeave = { menu = false; onLeave() })
+        if (menu) TableMenu(vm, GinRamiDef, onClose = { menu = false }, onLeave = { menu = false; onLeave() })
     }
 }
 
@@ -788,7 +789,7 @@ fun PlayerPlate(name: String, avatar: String, score: Int, target: Int, active: B
 }
 
 @Composable
-private fun BoxScope.TableMenu(vm: AppViewModel, onClose: () -> Unit, onLeave: () -> Unit) {
+internal fun BoxScope.TableMenu(vm: AppViewModel, game: GameDef, onClose: () -> Unit, onLeave: () -> Unit) {
     val sound by vm.effects.sound.collectAsState()
     val vibration by vm.effects.vibration.collectAsState()
     Box(Modifier.fillMaxSize().zIndex(50f).background(Color(0x99061524)).clickable(onClick = onClose))
@@ -806,7 +807,7 @@ private fun BoxScope.TableMenu(vm: AppViewModel, onClose: () -> Unit, onLeave: (
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Règles", style = MaterialTheme.typography.titleLarge)
-            Rules(GinRamiDef)
+            Rules(game)
         }
     }
 }

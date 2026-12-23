@@ -3,6 +3,7 @@ package com.kyzer.jeuxa2
 import com.kyzer.jeuxa2.net.SessionState
 import com.kyzer.jeuxa2.net.SoloSession
 import com.kyzer.jeuxa2.ramicube.Board
+import com.kyzer.jeuxa2.ramicube.Rack
 import com.kyzer.jeuxa2.ramicube.RamiBot
 import com.kyzer.jeuxa2.ramicube.RamiGame
 import com.kyzer.jeuxa2.ramicube.RamiPhase
@@ -74,6 +75,31 @@ class RamicubeTest {
         assertEquals(listOf(1..3, 5..7), Sets.formed(line))
         // Une suite dans le desordre n'est pas formee.
         assertTrue(Sets.formed(t("r4 r3 r5")).isEmpty())
+    }
+
+    @Test fun `chevalet`() {
+        // Une tuile jouee laisse un trou, et y revient si le coup est annule.
+        val rack = t("n1 r5 b9")
+        val line = Rack.sync(emptyList(), rack)
+        assertEquals(32, line.size)
+        assertEquals(listOf(rack[0], null, rack[2]), Rack.sync(line, rack - rack[1]).take(3))
+        assertEquals(line, Rack.sync(line, rack))
+        // Poser sur une tuile pousse les voisines vers le trou le plus proche.
+        assertEquals(listOf(rack[2], rack[0], rack[1], null), Rack.place(line, rack[2], 0).take(4))
+        assertEquals(t("n1 n2 n3") + listOf(null) + t("r7 r8"), Rack.byRuns(t("r8 n3 n1 r7 n2")).take(6))
+        assertEquals(t("n7 r7 b7"), Rack.byGroups(t("r7 b7 n12 n7 r1")).filterNotNull().drop(1).take(3))
+        val random = Random(4)
+        repeat(500) {
+            val tiles = (0 until TILES).shuffled(random).take(1 + random.nextInt(60))
+            for (l in listOf(Rack.byRuns(tiles), Rack.byGroups(tiles), Rack.sync(emptyList(), tiles))) {
+                assertEquals(Rack.columns(tiles.size) * 2, l.size)
+                assertEquals(tiles.toSet(), l.filterNotNull().toSet())
+                assertEquals(tiles.size, l.filterNotNull().size)
+                val moved = Rack.place(l, tiles[0], random.nextInt(l.size))
+                assertEquals(tiles.toSet(), moved.filterNotNull().toSet())
+                assertEquals(l.size, moved.size)
+            }
+        }
     }
 
     @Test fun `arbitre`() {
