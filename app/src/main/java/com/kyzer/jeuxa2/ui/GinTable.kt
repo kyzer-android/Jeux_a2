@@ -240,7 +240,7 @@ private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewMo
             HandCard(card, i, hand.size, pose, held?.takeIf { !it.pile && it.card == card }, card == picked, card == v.drawn, served = !deal.done)
         }
     }
-    if (deal.done) MeldGlow(groups, hand, poses, held?.takeIf { !it.pile }, picked)
+    if (deal.done) MeldGlow(groups, hand, poses, held?.takeIf { !it.pile })
 
     // La carte tirée d'une pile, sous le doigt.
     held?.takeIf { it.pile }?.let { h ->
@@ -304,12 +304,10 @@ private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewMo
                         vm.act("knock", chosen)
                     }
                 }
-                ActionButton("Rejeter", Glow.ROSE, w, enabled = picked != null) {
-                    picked?.let {
-                        positions[it] = poses[it]?.at?.value ?: DISCARD
-                        selected = null
-                        vm.act("discard", it)
-                    }
+                if (picked != null) ActionButton("Rejeter", Glow.ROSE, w) {
+                    positions[picked] = poses[picked]?.at?.value ?: DISCARD
+                    selected = null
+                    vm.act("discard", picked)
                 }
             }
         }
@@ -412,7 +410,7 @@ private fun nearest(x: Float, count: Int) = (0 until count).minBy { abs(slot(it,
 
 /** Contour électrique autour de chaque combinaison formée : halo, trait brillant et arc qui crépite. */
 @Composable
-private fun MeldGlow(groups: List<List<Int>>, hand: List<Int>, poses: Map<Int, Pose>, held: Held?, picked: Int?) {
+private fun MeldGlow(groups: List<List<Int>>, hand: List<Int>, poses: Map<Int, Pose>, held: Held?) {
     if (groups.isEmpty()) return
     val time by rememberInfiniteTransition(label = "electrique").animateFloat(0f, 1f, infiniteRepeatable(tween(4_000, easing = LinearEasing)), label = "temps")
     Canvas(Modifier.fillMaxSize().zIndex(26f)) {
@@ -422,20 +420,11 @@ private fun MeldGlow(groups: List<List<Int>>, hand: List<Int>, poses: Map<Int, P
             if (held != null && held.card in cards) return@forEachIndexed
             val color = Palette.Combinaisons[g % Palette.Combinaisons.size]
             val outline = Path()
-            for (card in cards) {
-                val at = poses[card]?.at?.value ?: return@forEachIndexed
-                val tilt = slot(hand.indexOf(card), hand.size).second
-                val one = Path().apply {
-                    addRoundRect(RoundRect(at.x * u, at.y * u, (at.x + HAND_W) * u, (at.y + HAND_H) * u, CornerRadius(HAND_W * .13f * u)))
-                }
-                one.transform(Matrix().apply {
-                    val px = (at.x + HAND_W / 2) * u
-                    val py = (at.y + HAND_H) * u
-                    translate(px, py)
-                    rotateZ(tilt)
-                    translate(-px, -py)
-                })
-                outline.op(outline, one, PathOperation.Union)
+            for (card in cards) outline.op(outline, shape(card, hand, poses, u) ?: return@forEachIndexed, PathOperation.Union)
+            // Les cartes suivantes recouvrent la dernière du groupe : le contour ne suit que la partie visible.
+            val end = hand.indexOf(cards.last())
+            for (next in hand.drop(end + 1).take(2)) {
+                if (next != held?.card) shape(next, hand, poses, u)?.let { outline.op(outline, it, PathOperation.Difference) }
             }
             // Halo, puis tube lumineux.
             drawPath(outline, color.copy(alpha = .16f), style = Stroke(17f * u, join = StrokeJoin.Round))
@@ -467,6 +456,22 @@ private fun MeldGlow(groups: List<List<Int>>, hand: List<Int>, poses: Map<Int, P
             measure.getSegment(from, minOf(from + length * .12f, length), spark, true)
             drawPath(spark, Color.White, style = Stroke(5f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
+    }
+}
+
+/** Contour d'une carte de ma main, à sa position du moment, en pixels. */
+private fun shape(card: Int, hand: List<Int>, poses: Map<Int, Pose>, u: Float): Path? {
+    val at = poses[card]?.at?.value ?: return null
+    val tilt = slot(hand.indexOf(card), hand.size).second
+    return Path().apply {
+        addRoundRect(RoundRect(at.x * u, at.y * u, (at.x + HAND_W) * u, (at.y + HAND_H) * u, CornerRadius(HAND_W * .13f * u)))
+        transform(Matrix().apply {
+            val px = (at.x + HAND_W / 2) * u
+            val py = (at.y + HAND_H) * u
+            translate(px, py)
+            rotateZ(tilt)
+            translate(-px, -py)
+        })
     }
 }
 
