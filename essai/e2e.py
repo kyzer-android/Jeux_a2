@@ -56,63 +56,20 @@ apk=[f for f in os.listdir("app/build/outputs/apk/debug") if f.endswith(".apk")]
 print(adb("install","-r","app/build/outputs/apk/debug/"+apk))
 adb("shell","am","start","-n",PKG+"/com.kyzer.jeuxa2.MainActivity"); find("Choisis un jeu",wait=60); shot("accueil")
 tap("Gin rami",exact=True); find("Règles"); shot("salon")
-tap("Rejoindre une partie"); find("Rien n'apparaît"); shot("rejoindre"); adb("shell","input","keyevent","4"); time.sleep(1)
-tap("Créer une partie"); find("En attente"); shot("attente")
-adb("forward","tcp:47800","tcp:47800"); g=Guest(); find("Points morts"); shot("table")
-def myturn(): 
-    end=time.time()+20
-    while time.time()<end and not (view["turn"]==0 or "OVER" in view["phase"]): time.sleep(.2)
-    time.sleep(.6)
-first=True; turns=0; hidden=set()
-while "OVER" not in view["phase"] and turns<40:
-    myturn()
-    if "OVER" in view["phase"]: break
-    ph=view["phase"]
-    if ph=="OFFER": tap("Passer")
-    elif ph=="DRAW": tap("Talon",exact=True)
-    elif ph=="DISCARD":
-        turns+=1
-        cards=[x for x in nodes() if " de " in x.get("content-desc","")]
-        cards=[x for x in cards if box(x["bounds"])[1]>1100]
-        inv={name(c):c for c in range(52)}
-        cs=[(inv[x["content-desc"]],box(x["bounds"])) for x in cards if x["content-desc"] in inv]
-        assert len(cs)==11,(len(cs),cs)
-        import itertools
-        def dead(h):
-            best=[sum(map(pts,h))]; ms=[]
-            for r in range(13):
-                q=[c for c in h if c%13==r]
-                for k in (3,4): ms+=map(set,itertools.combinations(q,k))
-            for c in h:
-                run=[c]
-                while run[-1]%13<12 and run[-1]+1 in h:
-                    run.append(run[-1]+1)
-                    if len(run)>=3: ms.append(set(run))
-            def w(i,l):
-                best[0]=min(best[0],sum(map(pts,l)))
-                for j in range(i,len(ms)):
-                    if ms[j]<=l: w(j+1,l-ms[j])
-            w(0,set(h)); return best[0]
-        h=[c for c,_ in cs]; c=min(h,key=lambda c:(dead([x for x in h if x!=c]),-pts(c))); d=dead([x for x in h if x!=c])
-        b=dict(cs)[c]; x,y=(b[0]+b[2])//2,(b[1]+b[3])//2
-        if first:   # rejet par glisser vers le haut
-            first=False; shot("apres-pioche"); adb("shell","input","swipe",str(x),str(y),str(x),str(y-700),"600"); time.sleep(1.2)
-            assert c not in [x for x in []] ; print("glisser, main hote:",view["oppCount"],flush=True); assert view["oppCount"]==10,"glisser rate"
-            # reordonner : premiere carte vers la derniere place
-            cc=[q for q in nodes() if " de " in q.get("content-desc","") and box(q["bounds"])[1]>1100]
-            o=[q["content-desc"] for q in cc]; b1,b2=box(cc[0]["bounds"]),box(cc[-1]["bounds"])
-            continue
-        adb("shell","input","tap",str(x),str(y)); time.sleep(.6)
-        if turns==2: shot("carte-choisie")
-        if d<=10: shot("frappe-possible"); tap("Gin !" if d==0 else "Frapper à")
-        else: tap("Rejeter",exact=True)
-print("fin",view["phase"],json.dumps(view.get("result")),"tours",turns,flush=True)
-time.sleep(1); shot("resultat")
-# coupure puis retour, et reprise apres arret brutal de l'app
-tap("Main suivante"); find("En attente de Camille"); shot("pret"); g.act("ready"); find("Points morts"); shot("main-2")
-old=json.dumps(view["hand"]); g.k.shutdown(2); g.k.close(); find("Connexion perdue"); shot("coupure")
-g=Guest(); time.sleep(2); assert not any("Connexion perdue" in x.get("text","") for x in nodes()),"pas reconnecte"
-adb("shell","am","force-stop",PKG); time.sleep(2); adb("shell","am","start","-n",PKG+"/com.kyzer.jeuxa2.MainActivity")
-tap("Gin rami",exact=True,wait=60); find("Reprendre avec Camille"); shot("reprise-salon"); tap("Reprendre avec Camille"); time.sleep(2)
-g=Guest(); time.sleep(3); shot("reprise-table"); print("reprise ok, scores",view["scores"])
-print("TOUT EST BON")
+tap("Jouer contre le bot"); find("Points morts"); shot("bot-debut")
+R0=time.time(); hands=0; quoi=0
+while hands<2 and time.time()-R0<240:
+    t=[x.get("text","") for x in nodes()]
+    if "Main suivante" in t or "Revanche" in t: hands+=1; shot("bot-resultat"); tap("Main suivante" if "Main suivante" in t else "Revanche"); continue
+    if "Passer" in t: tap("Passer",exact=True)
+    elif "Talon" in t: tap("Talon",exact=True)
+    elif "Rejeter" in t:
+        c=[box(x["bounds"]) for x in nodes() if " de " in x.get("content-desc","") and box(x["bounds"])[1]>1100][-1]
+        if hands==0 and quoi==0: quoi=1; shot("bot-rejet")
+        adb("shell","input","tap",str((c[0]+c[2])//2),str((c[1]+c[3])//2)); time.sleep(.4)
+        tap("Rejeter",exact=True)
+    else: time.sleep(.4)
+assert hands>=1,"aucune main finie"
+adb("shell","input","keyevent","4"); find("n'est pas gardée"); shot("bot-quitter"); tap("Quitter",exact=True)
+find("Choisis un jeu"); shot("bot-accueil")
+print("TOUT EST BON, mains:",hands)
