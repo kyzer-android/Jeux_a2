@@ -265,7 +265,7 @@ private fun title(v: GinView, r: GinResult, opponent: String): String {
         v.phase == Phase.MATCH_OVER -> if (won) "Tu gagnes la partie !" else "$opponent gagne la partie"
         r.type == "gin" -> if (won) "Gin ! Bien joué" else "Gin de $opponent"
         r.type == "undercut" -> if (won) "Beau contre !" else "$opponent te contre"
-        else -> if (won) "Bien frappé !" else "$opponent marque"
+        else -> (if (won) "Tu marques " else "$opponent marque ") + r.points + if (r.points > 1) " points" else " point"
     }
 }
 
