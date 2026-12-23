@@ -53,9 +53,12 @@ import com.kyzer.jeuxa2.R
 import com.kyzer.jeuxa2.net.VoiceState
 import com.kyzer.jeuxa2.net.VoiceStep
 
-/** L'appel audio, par-dessus n'importe quel jeu en ligne : le micro à gauche de l'adversaire, et ses messages. */
+/** Place du micro sur la scène, à côté de l'adversaire ; son texte va dessous, ou à droite si [textAfter]. */
+class VoiceSpot(val x: Int = 296, val y: Int = 9, val textAfter: Boolean = false)
+
+/** L'appel audio, par-dessus n'importe quel jeu en ligne : le micro près de l'adversaire, et ses messages. */
 @Composable
-fun VoiceLayer(vm: AppViewModel, opponent: String) {
+fun VoiceLayer(vm: AppViewModel, opponent: String, spot: VoiceSpot = VoiceSpot()) {
     val offered by vm.canTalk.collectAsState()
     val voice by vm.voice.collectAsState()
     if (!offered) return
@@ -79,7 +82,7 @@ fun VoiceLayer(vm: AppViewModel, opponent: String) {
     }
 
     StageLayer {
-        Microphone(voice, Modifier.offset(296.dp, 9.dp)) {
+        Microphone(voice, Modifier.offset(spot.x.dp, spot.y.dp)) {
             when (voice.step) {
                 VoiceStep.OFF -> withMicrophone(vm::askToTalk)
                 VoiceStep.ASKING -> vm.cancelTalk()
@@ -88,8 +91,10 @@ fun VoiceLayer(vm: AppViewModel, opponent: String) {
             }
         }
         status(voice, opponent)?.let { (text, warning) ->
-            // Aligné sous le micro, à gauche des cartes de l'adversaire.
-            Box(Modifier.offset(96.dp, 58.dp).width(244.dp), contentAlignment = Alignment.TopEnd) {
+            Box(
+                Modifier.offset(if (spot.textAfter) (spot.x + 52).dp else (spot.x - 200).dp, if (spot.textAfter) (spot.y + 4).dp else (spot.y + 49).dp).width(244.dp),
+                contentAlignment = if (spot.textAfter) Alignment.TopStart else Alignment.TopEnd,
+            ) {
                 Text(
                     text,
                     Modifier.clip(RoundedCornerShape(12.dp)).background(Palette.Panneau)

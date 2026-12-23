@@ -63,6 +63,9 @@ import com.kyzer.jeuxa2.core.Catalogue
 import com.kyzer.jeuxa2.core.GameDef
 import com.kyzer.jeuxa2.ginrami.COEUR
 import com.kyzer.jeuxa2.ginrami.PIQUE
+import com.kyzer.jeuxa2.ramicube.BLEU
+import com.kyzer.jeuxa2.ramicube.ROUGE
+import com.kyzer.jeuxa2.ramicube.RamicubeDef
 import com.kyzer.jeuxa2.net.Lan
 import com.kyzer.jeuxa2.net.OnlineState
 import com.kyzer.jeuxa2.net.Peer
@@ -218,19 +221,23 @@ private fun GamePicker(vm: AppViewModel) {
     val seconds by vm.turnSeconds.collectAsState()
     val target by vm.target.collectAsState()
     Catalogue.games.forEach { g -> GameTile(g, chosen = g == selected) { vm.game.value = g } }
-    Choice("Partie en", selected.targets.map { it to "$it" }, target.takeIf { it in selected.targets } ?: selected.defaultTarget, "points", vm::setTarget)
-    Choice("Temps par tour", listOf(30 to "30 s", 60 to "60 s", 0 to "Sans limite"), seconds, null, vm::setTurnSeconds)
+    val goal = target.takeIf { it in selected.targets } ?: selected.defaultTarget
+    Choice("Partie en", selected.targets.map { it to selected.targetName(it).removeSuffix(" points") }, goal, selected.targetName(goal), vm::setTarget)
+    Choice(
+        "Temps par tour", selected.turnChoices.map { it to if (it == 0) "Sans limite" else "$it s" },
+        seconds.takeIf { it in selected.turnChoices } ?: 60, null, vm::setTurnSeconds,
+    )
 }
 
-/** Une rangée de choix exclusifs. */
+/** Des choix exclusifs, sur une ou deux rangées. [chosen] redit la valeur choisie à côté du titre. */
 @Composable
-private fun Choice(title: String, options: List<Pair<Int, String>>, value: Int, unit: String?, onPick: (Int) -> Unit) {
+private fun Choice(title: String, options: List<Pair<Int, String>>, value: Int, chosen: String?, onPick: (Int) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, fontWeight = FontWeight.ExtraBold)
-        unit?.let { Text("$value $it", fontWeight = FontWeight.ExtraBold, color = Palette.OrClair) }
+        chosen?.let { Text(it, fontWeight = FontWeight.ExtraBold, color = Palette.OrClair) }
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { (option, label) ->
+    for (line in options.chunked(if (options.size > 4) 3 else 4)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        line.forEach { (option, label) ->
             val on = option == value
             Box(
                 Modifier.weight(if (label.length > 6) 1.5f else 1f).heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
@@ -250,8 +257,15 @@ private fun GameTile(g: GameDef, chosen: Boolean, onClick: () -> Unit) = Row(
     horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     Box(Modifier.size(82.dp, 72.dp)) {
-        CardFace(PIQUE * 13 + 10, Modifier.offset(6.dp, 5.dp).size(44.dp, 62.dp).rotate(-10f))
-        CardFace(COEUR * 13 + 11, Modifier.offset(32.dp, 5.dp).size(44.dp, 62.dp).rotate(8f))
+        if (g == RamicubeDef) {
+            // Un 7 rouge, un 7 bleu et un joker.
+            TileFace(ROUGE * 13 + 6, Modifier.offset(0.dp, 8.dp).size(32.dp, 42.dp).rotate(-10f))
+            TileFace(BLEU * 13 + 6, Modifier.offset(25.dp, 14.dp).size(32.dp, 42.dp))
+            TileFace(104, Modifier.offset(50.dp, 9.dp).size(32.dp, 42.dp).rotate(9f))
+        } else {
+            CardFace(PIQUE * 13 + 10, Modifier.offset(6.dp, 5.dp).size(44.dp, 62.dp).rotate(-10f))
+            CardFace(COEUR * 13 + 11, Modifier.offset(32.dp, 5.dp).size(44.dp, 62.dp).rotate(8f))
+        }
     }
     Column {
         Heading(g.name)

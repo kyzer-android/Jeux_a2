@@ -1,6 +1,6 @@
 # Jeux à 2
 
-App Android de jeux à deux, un téléphone chacun. Premier jeu : le gin rami.
+App Android de jeux à deux, un téléphone chacun. Deux jeux : le gin rami et le Ramicube.
 
 - **En local** : les téléphones du même Wi-Fi qui ont l'app ouverte se voient tout seuls.
 - **En ligne** : par le serveur, avec une alerte si l'app de l'autre est fermée.
@@ -46,6 +46,7 @@ Elle ne prouve donc pas l'origine d'un APK : n'installer que ceux du serveur ou 
 | `audio/` | appel audio pendant une partie en ligne |
 | `maj/` | mise à jour obligatoire |
 | `ginrami/` | règles (barème dans `GinRules.kt`) et bot |
+| `ramicube/` | règles, arbitre, disposition de la table et bot |
 | `ui/` | écrans |
 | `server/` | serveur Node : présence, invitations, relais, APK |
 | `outils/` | génération des avatars, des sons et du décor 3D |

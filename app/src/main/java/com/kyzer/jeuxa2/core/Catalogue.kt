@@ -1,6 +1,7 @@
 package com.kyzer.jeuxa2.core
 
 import com.kyzer.jeuxa2.ginrami.GinRamiDef
+import com.kyzer.jeuxa2.ramicube.RamicubeDef
 
 /**
  * Liste des jeux de l'app. Pour en ajouter un :
@@ -10,6 +11,6 @@ import com.kyzer.jeuxa2.ginrami.GinRamiDef
  * Le salon, le réseau, la reprise et l'historique marchent sans rien changer.
  */
 object Catalogue {
-    val games: List<GameDef> = listOf(GinRamiDef)
+    val games: List<GameDef> = listOf(GinRamiDef, RamicubeDef)
     fun find(id: String): GameDef? = games.firstOrNull { it.id == id }
 }
