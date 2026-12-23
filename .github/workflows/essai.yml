@@ -17,6 +17,12 @@ jobs:
         with: { gradle-version: "8.9" }
       - run: |
           gradle testDebugUnitTest assembleDebug --console=plain > build.log 2>&1 || { grep -E '^e: |FAILED|went wrong|error:' -A2 build.log | head -60 > essai/journal.txt; echo ECHEC=1 >> $GITHUB_ENV; }
+      # Dernière version publiée, pour vérifier que l'essai reproduit bien la panne.
+      - if: env.ECHEC != '1'
+        continue-on-error: true
+        run: |
+          git fetch -q --depth 1 origin a07809154c7f220e3b0e552238bcb76838a16f93 && git worktree add -q /tmp/avant FETCH_HEAD
+          cd /tmp/avant && gradle assembleDebug --console=plain -q && cp app/build/outputs/apk/debug/*.apk /tmp/avant.apk
       - if: env.ECHEC != '1'
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

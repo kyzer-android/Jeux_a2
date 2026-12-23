@@ -29,6 +29,8 @@ const connect = () => {
   ws.on('error', (e) => { console.log('erreur', e.message); setTimeout(connect, 1000); });
 };
 connect();
+// Signe de vie, comme un vrai téléphone en partie.
+setInterval(() => { if (table && ws.readyState === 1) relay({ t: 'beat' }); }, 1000);
 require('node:readline').createInterface({ input: process.stdin }).on('line', (l) => {
   const [cmd, arg] = l.split(' ');
   if (cmd === 'coupe') ws.terminate();

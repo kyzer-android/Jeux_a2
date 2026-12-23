@@ -76,6 +76,7 @@ class LanBot:
     """Telephone voisin : repond aux invitations, puis rejoint la partie."""
     def __init__(s):
         s.srv=socket.create_server(("0.0.0.0",47801)); s.k=None; s.view=None; threading.Thread(target=s.loop,daemon=True).start()
+    muet=False
     me=dict(v=1,id="voisin",name="Louise",avatar="koala")
     def loop(s):
         while True:
@@ -86,7 +87,9 @@ class LanBot:
         adb("forward",f"tcp:{s.game}",f"tcp:{s.game}"); k=s.k=socket.create_connection(("127.0.0.1",s.game)); s.send(t="hello",**s.me)
         def ping():
             try:
-                while s.k is k: time.sleep(3); s.send(t="ping")
+                while s.k is k:
+                    time.sleep(1)
+                    if not s.muet: s.send(t="beat")
             except OSError: pass
         threading.Thread(target=s.read,args=(k,),daemon=True).start(); threading.Thread(target=ping,daemon=True).start()
     def send(s,**m): s.k.sendall((json.dumps(m)+"\n").encode())
@@ -147,6 +150,23 @@ def dos(name,t0,d,film):
                     if R_>200 and 60<G<150 and 60<B_<130: c+=1
             out.append(c)
         print("dos",name,out,flush=True); return max(out or [0])
+def cartes_repondent():
+    """Selectionne une carte de ma main : le bouton Rejeter doit apparaitre."""
+    fin=time.time()+60
+    while time.time()<fin and not seek("Rejette une carte",True): move()
+    h=hand(); b=h[4][1]; adb("shell","input","tap",str(b[0]+30),str((b[1]+b[3])//2)); time.sleep(.8)
+    ok=bool(seek("Rejeter",True))
+    if ok: tap("Rejeter",exact=True)
+    return ok
+def avant():
+    """Version publiee 1.104 : reproduit la panne des cartes apres une reprise."""
+    if not os.path.exists("/tmp/avant.apk"): return print("pas d'ancienne version")
+    adb("shell","settings","put","secure","immersive_mode_confirmations","confirmed"); adb("install","-r","/tmp/avant.apk"); start(); find("Crée ton joueur",wait=60)
+    field("Ton prénom","Mathieu"); tap("chat",exact=True); tap("C'est parti"); tap("Jouer en local"); tap("Il n'apparaît pas"); field("Adresse de l'autre téléphone","10.0.2.2"); tap("Chercher",exact=True); find("Louise")
+    tap("Inviter",exact=True); find("Points morts",wait=30); time.sleep(1); print("AVANT, partie neuve, cartes actives :",cartes_repondent()); time.sleep(1)
+    adb("shell","input","keyevent","4"); find("gardée sur"); tap("Quitter",exact=True); tap("Jouer en local"); tap("Reprendre",exact=True); find("Points morts"); time.sleep(1.5)
+    print("AVANT, partie reprise, cartes actives :",cartes_repondent()); shot("avant-reprise")
+    adb("uninstall",PKG); adb("shell","settings","put","system","user_rotation","0")
 def solo():
     rotate(0); tap("Contre le bot"); find("Temps par tour"); tap("50",exact=True); tap("Sans limite"); shot("solo-portrait"); echelle("1"); film=Film(); t=time.time(); tap("Jouer",exact=True); time.sleep(9); film.stop(); film.planche("distribution",t+.5,8,3,4); shot("table")
     film=Film(); end=time.time()+500; r=0; fin=None; range_=0
@@ -186,7 +206,26 @@ def local():
     lan.cut(); find("Connexion perdue"); shot("coupure"); lan.join(); time.sleep(2); assert not seek("Connexion perdue"); stock=lan.view["stock"]; mine=lan.view["hand"]
     adb("shell","input","keyevent","4"); find("gardée sur"); tap("Quitter",exact=True); tap("Jouer en local"); find("Reprendre"); shot("local-reprise")
     tap("Reprendre",exact=True); find("Points morts"); time.sleep(1.5); assert abs(lan.view["stock"]-stock)<=1,(stock,lan.view["stock"]); print("reprise ok",stock,lan.view["stock"])
+    assert cartes_repondent(),"cartes inertes apres la reprise"; print("cartes actives apres la reprise")
+    # l'autre telephone se tait sans fermer la liaison : le chrono doit s'arreter, puis repartir
+    find("Points morts"); lan.muet=True; q=time.time(); find("Connexion perdue",wait=12); print("silence vu en",round(time.time()-q,1),"s"); a=chrono(); time.sleep(3); b=chrono(); shot("silence"); assert a==b,("le chrono tourne",a,b)
+    lan.muet=False; time.sleep(3); assert not seek("Connexion perdue"),"pas revenue"; print("chrono arrete pendant le silence",a,"puis",chrono())
     adb("shell","input","keyevent","4"); tap("Quitter",exact=True); find("Jouer en local")
+def chrono():
+    x=seek("Temps restant"); return x and x["content-desc"]
+def fins():
+    """Fins de manche preparees : cartes ajoutees chez l'autre, puis gin avec son bonus."""
+    P_="files/partie_en_cours.json"
+    lire=lambda: json.loads(subprocess.run(["adb","shell","run-as",PKG,"cat",P_],capture_output=True).stdout)
+    base=lire(); echelle("1")
+    for nom,h0,h1,bouton in (("ajout",[18,19,20,12,25,38,48,49,50,1,11],[17,16,21,3,28,6,34,43,40,8],"Frapper"),("gin",[0,1,2,3,19,32,45,25,38,51,40],[5,8,10,14,17,22,28,30,41,47],"Gin !")):
+        e=json.loads(json.dumps(base)); s=e["state"]; reste=[c for c in range(52) if c not in h0+h1]
+        s.update(hands=[h0,h1],stock=reste[:20],discard=reste[20:],scores=[0,0],turn=0,phase="DISCARD",taken=-1,drawn=-1,ready=[],target=200,event={"t":"stock","who":0,"c":-1}); s.pop("result",None)
+        subprocess.run(["adb","shell","run-as",PKG,"sh","-c","'cat > "+P_+"'"],input=json.dumps(e).encode()); assert lire()["state"]["hands"][0]==h0
+        tap("Jouer en local"); tap("Reprendre",exact=True); find(bouton,exact=True); time.sleep(1); b=find(bouton,exact=True); film=Film(); q=time.time(); touch(b); find("Main suivante",wait=60); time.sleep(1); film.stop(); shot("fin-"+nom)
+        film.planche("fin-"+nom+"-1",q,12,3,6); film.planche("fin-"+nom+"-2",q+12,12,3,6); film.planche("fin-"+nom+"-3",q+24,8,3,6)
+        adb("shell","input","keyevent","4"); tap("Quitter",exact=True); find("Jouer en local")
+    echelle("0")
 def enligne():
     tap("Jouer en ligne"); find("Mot de passe"); field("Mot de passe","faux"); shot("serveur"); tap("Se connecter"); find("incorrect"); shot("refus")
     tap("Réglages du serveur"); field("Mot de passe","essai"); tap("Se connecter"); find("Camille"); shot("en-ligne")
@@ -204,7 +243,7 @@ def maj():
     adb("shell","am","force-stop",PKG); start(); find("Mise à jour obligatoire",wait=40); shot("maj"); tap("Télécharger"); find("Prête à installer",wait=60); shot("maj-prete"); tap("Installer",exact=True); time.sleep(3); shot("maj-android")
 ko=0
 for nom,f in list(globals().items()):
-    if nom not in ("profil","solo","local","enligne","invite","maj"): continue
+    if nom not in ("avant","profil","solo","local","fins","enligne","invite","maj"): continue
     try: step(nom,f)
     except Exception: ko+=1; traceback.print_exc(); shot("ECHEC-"+nom); adb("shell","am","force-stop",PKG); start(); time.sleep(4)
 print("ECHECS :",ko); print("--- serveur\n"+open("/tmp/srv.log").read()[-1500:]); print("--- robot\n"+open("/tmp/robot.log").read()[-1500:])
