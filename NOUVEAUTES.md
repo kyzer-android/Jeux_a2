@@ -2,6 +2,12 @@
 
 Modifier ce fichier sur `main` ou `gin-rami` lance la publication (voir `.github/workflows/publish.yml`).
 
+## Se parler en jouant
+
+- Appel audio pendant une partie en ligne : un micro près de l'adversaire, l'autre accepte ou refuse
+- Un seul bouton coupe le micro et le son, et l'autre en est prévenu
+- Mise à jour confiée directement à l'installateur d'Android, même si une autre app ouvre les APK
+
 ## Reprise de partie, chrono et fin de manche
 
 - Les cartes répondent de nouveau après la reprise d'une partie

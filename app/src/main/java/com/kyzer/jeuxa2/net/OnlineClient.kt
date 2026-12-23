@@ -17,7 +17,7 @@ sealed interface OnlineState {
     data object Connecting : OnlineState
 
     /** [push] : le serveur sait alerter un téléphone dont l'app est fermée. */
-    data class Connected(val push: Boolean) : OnlineState
+    data class Connected(val push: Boolean, /** Le serveur sait relier un appel audio. */ val voice: Boolean) : OnlineState
     data class Refused(val why: String) : OnlineState
 }
 
@@ -38,6 +38,9 @@ class OnlineClient(private val events: Events) {
         /** L'autre joueur, ou ma propre connexion, disparaît ou revient. */
         fun onPeer(table: String, online: Boolean)
         fun onTableEnd()
+
+        /** Accès à la salle audio, ou [why] s'il est refusé. */
+        fun onVoice(url: String, token: String, why: String)
         fun onWelcome()
     }
 
@@ -124,7 +127,7 @@ class OnlineClient(private val events: Events) {
     private fun handle(m: JSONObject) {
         when (m.optString("t")) {
             "welcome" -> {
-                state.value = OnlineState.Connected(m.optBoolean("push"))
+                state.value = OnlineState.Connected(m.optBoolean("push"), m.optBoolean("voice"))
                 table?.let { send(JSONObject().put("t", "rejoin").put("table", it)) }
                 events.onWelcome()
             }
@@ -145,6 +148,7 @@ class OnlineClient(private val events: Events) {
             }
             "relay" -> if (m.optString("table") == table) events.onRelay(m.getString("table"), m.getJSONObject("m"))
             "peer" -> if (m.optString("table") == table) events.onPeer(m.getString("table"), m.optBoolean("online"))
+            "voice" -> if (m.optString("table") == table) events.onVoice(m.optString("url"), m.optString("token"), m.optString("why"))
             "table-end" -> {
                 table = null
                 events.onTableEnd()

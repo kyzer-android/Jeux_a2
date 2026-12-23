@@ -126,6 +126,13 @@ fun Stage(veil: Brush? = null, veilAlpha: () -> Float = { 1f }, content: @Compos
         translate((size.width - s.width) / 2, (size.height - s.height) / 2) { with(scene) { draw(s) } }
         veil?.let { drawRect(it, alpha = veilAlpha()) }
     }
+    StageLayer(content)
+}
+
+/** La scène seule, sans décor : pour poser quelque chose par-dessus une table, aux mêmes coordonnées. */
+@Composable
+fun StageLayer(content: @Composable BoxScope.() -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val scale = minOf(constraints.maxWidth / STAGE_W.toFloat(), constraints.maxHeight / STAGE_H.toFloat())
     CompositionLocalProvider(LocalDensity provides Density(scale, 1f)) {
         Box(Modifier.align(Alignment.Center).requiredSize(STAGE_W.dp, STAGE_H.dp), content = content)
     }

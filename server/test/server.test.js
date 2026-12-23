@@ -8,6 +8,7 @@ const { once } = require('node:events');
 const { test } = require('node:test');
 const { WebSocket } = require('ws');
 const { createServer } = require('../server');
+const { createVoice } = require('../lib/voice');
 
 const start = async (t, options = {}) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jeux-'));
@@ -185,4 +186,33 @@ test("page d'accueil dans un navigateur, réponse JSON pour l'app", async (t) =>
   assert.deepStrictEqual([lost.status, lost.headers.get('location')], [302, '/']);
   assert.strictEqual((await get('/perdu')).status, 404);
   assert.strictEqual((await get('/site/../server.js')).status, 404);
+});
+
+test("appel audio : jeton pour les deux joueurs de la table, et pour eux seuls", async (t) => {
+  const voice = createVoice({ url: 'https://visio.exemple.fr/', apiKey: 'cle', apiSecret: 'un-secret-assez-long-pour-les-tests' });
+  assert.strictEqual(voice.url, 'wss://visio.exemple.fr');
+  assert.strictEqual(createVoice({ url: '', apiKey: 'cle', apiSecret: 'x' }), null);
+  const { port } = await start(t, { voice });
+  const { a, b, id } = await table(port);
+  a.send({ t: 'voice', table: id });
+  b.send({ t: 'voice', table: id });
+  const [va, vb] = await Promise.all([a.next('voice'), b.next('voice')]);
+  const read = ({ token }) => JSON.parse(Buffer.from(token.split('.')[1], 'base64url'));
+  assert.deepStrictEqual([read(va).sub, read(vb).sub], ['A', 'B']);
+  assert.strictEqual(read(va).video.room, read(vb).video.room);
+  assert.deepStrictEqual(read(va).video.canPublishSources, ['microphone']);
+  assert.strictEqual(va.url, 'wss://visio.exemple.fr');
+  const c = await phone(port, 'C', 'Eve');
+  assert.strictEqual((await c.next('welcome')).voice, true);
+  c.send({ t: 'voice', table: id });
+  c.send({ t: 'ping' });
+  await c.next('pong');
+  assert.ok(!c.queue.some((m) => m.t === 'voice'));
+});
+
+test('appel audio non configuré : réponse claire', async (t) => {
+  const { port } = await start(t);
+  const { a, id } = await table(port);
+  a.send({ t: 'voice', table: id });
+  assert.match((await a.next('voice')).why, /pas configuré/);
 });

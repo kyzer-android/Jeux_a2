@@ -10,6 +10,7 @@ import com.kyzer.jeuxa2.core.GameDef
 import com.kyzer.jeuxa2.core.Sfx
 import com.kyzer.jeuxa2.core.Storage
 import com.kyzer.jeuxa2.ginrami.ints
+import com.kyzer.jeuxa2.maj.InstallReceiver
 import com.kyzer.jeuxa2.maj.NewVersion
 import com.kyzer.jeuxa2.maj.UpdateState
 import com.kyzer.jeuxa2.maj.Updater
@@ -29,7 +30,11 @@ import com.kyzer.jeuxa2.net.RelayGuestSession
 import com.kyzer.jeuxa2.net.Session
 import com.kyzer.jeuxa2.net.SessionState
 import com.kyzer.jeuxa2.net.SoloSession
+import com.kyzer.jeuxa2.net.VoiceCall
+import com.kyzer.jeuxa2.net.VoiceState
+import com.kyzer.jeuxa2.net.VoiceStep
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -63,6 +68,42 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
     val online = OnlineClient(this)
     val updater = Updater(app) { storage.serverUrl }
     val effects = Effects(app, storage)
+
+    // ------------------------------------------------------------ Appel audio
+
+    val voice = MutableStateFlow(VoiceState())
+
+    /** Vrai pendant une partie en ligne, si le serveur sait relier un appel. */
+    val canTalk = MutableStateFlow(false)
+
+    private val call = VoiceCall(
+        engine = LiveKitVoice(app, onJoined = { voiceJoined() }, onLost = { voiceLost() }),
+        say = { word -> relay?.send(JSONObject().put("t", "voice").put("a", word)) },
+        requestAccess = { online.table?.let { online.send(JSONObject().put("t", "voice").put("table", it)) } },
+        later = { ms, block -> viewModelScope.launch { delay(ms); block() } },
+        peerName = { (session.value as? SessionState.Playing)?.opponent ?: "L'autre joueur" },
+        notice = { notice.value = it },
+        onChange = { onVoiceChange(it) },
+    )
+
+    private fun voiceJoined() = call.joined()
+    private fun voiceLost() = call.lost()
+
+    private fun onVoiceChange(state: VoiceState) {
+        if (state.step == VoiceStep.ASKED && voice.value.step != VoiceStep.ASKED) {
+            effects.play(Sfx.MY_TURN)
+            effects.buzz()
+        }
+        voice.value = state
+    }
+
+    fun askToTalk() = call.ask()
+    fun cancelTalk() = call.cancel()
+    fun acceptTalk() = call.accept()
+    fun refuseTalk() = call.refuse()
+    fun toggleSilence() = call.toggleSilence()
+
+    override fun onVoice(url: String, token: String, why: String) = if (why.isEmpty()) call.access(url, token) else call.denied(why)
 
     val screen = MutableStateFlow<Screen>(if (storage.avatar.isEmpty()) Screen.Profile(first = true) else Screen.Home)
     val session = MutableStateFlow<SessionState?>(null)
@@ -161,6 +202,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
 
     fun download(v: NewVersion) {
         viewModelScope.launch { updater.download(v) }
+    }
+
+    fun installUpdate() {
+        InstallReceiver.onEnd = updater::installEnded
+        viewModelScope.launch { updater.install() }
     }
 
     // ------------------------------------------------------------ Réglages
@@ -355,6 +401,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         val gen = ++generation
         val link = online.Relay(table)
         relay = link
+        canTalk.value = (online.state.value as? OnlineState.Connected)?.voice == true
         screen.value = Screen.Session
         current = if (host) {
             val saved = readResumable()?.takeIf { wantsResume && it.opponentId == peer.id && it.gameId == game }?.data
@@ -367,6 +414,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
 
     override fun onRelay(table: String, message: JSONObject) {
         val link = relay ?: return
+        if (message.optString("t") == "voice") return call.receive(message.optString("a"))
         // L'invité a pu se présenter avant que l'hôte soit prêt : il recommence à chaque retour de l'autre.
         onlineHost?.receive(link, message)
         onlineGuest?.receive(message)
@@ -406,6 +454,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
 
     private fun closeSession() {
         generation++
+        call.stop()
+        canTalk.value = false
         current?.stop()
         online.table?.let { online.send(JSONObject().put("t", "leave").put("table", it)) }
         online.table = null
@@ -442,6 +492,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
 
     override fun onCleared() {
         visible = false
+        InstallReceiver.onEnd = null
         closeSession()
         leaveNetworks()
     }

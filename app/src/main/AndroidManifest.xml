@@ -12,6 +12,12 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Installation des mises à jour téléchargées par l'app -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <!-- Appel audio pendant une partie en ligne, au casque ou sur haut-parleur -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <application
         android:name=".JeuxApp"
@@ -40,15 +46,9 @@
             </intent-filter>
         </service>
 
-        <!-- Donne l'APK téléchargé à l'installateur d'Android -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fichiers"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/fichiers" />
-        </provider>
+        <!-- Réponses de l'installateur d'Android pendant une mise à jour -->
+        <receiver
+            android:name=".maj.InstallReceiver"
+            android:exported="false" />
     </application>
 </manifest>

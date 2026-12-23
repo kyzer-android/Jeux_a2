@@ -31,7 +31,6 @@ import com.kyzer.jeuxa2.BuildConfig
 import com.kyzer.jeuxa2.Screen
 import com.kyzer.jeuxa2.maj.NewVersion
 import com.kyzer.jeuxa2.maj.UpdateState
-import java.io.File
 
 @Composable
 fun App(vm: AppViewModel) = JeuxTheme {
@@ -40,7 +39,7 @@ fun App(vm: AppViewModel) = JeuxTheme {
         val screen by vm.screen.collectAsState()
         if (update !is UpdateState.Ok && screen != Screen.Session) {
             // Tant qu'une mise à jour est nécessaire, rien d'autre n'est accessible.
-            UpdateScreen(update, vm::download, vm.updater::install)
+            UpdateScreen(update, vm::download, vm::installUpdate)
             return@Surface
         }
         BackHandler(enabled = screen !is Screen.Home && screen !is Screen.Session && (screen as? Screen.Profile)?.first != true) { vm.home() }
@@ -114,7 +113,7 @@ fun AskNotifications() {
 }
 
 @Composable
-private fun UpdateScreen(state: UpdateState, onDownload: (NewVersion) -> Unit, onInstall: (File) -> Unit) = Page {
+private fun UpdateScreen(state: UpdateState, onDownload: (NewVersion) -> Unit, onInstall: () -> Unit) = Page {
     if (state == UpdateState.Checking || state == UpdateState.Ok) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return@Page
@@ -139,9 +138,12 @@ private fun UpdateScreen(state: UpdateState, onDownload: (NewVersion) -> Unit, o
                 Text("Prête à installer", style = MaterialTheme.typography.headlineMedium)
                 Text(
                     "La première fois, Android te demande d'autoriser Jeux à 2 à installer des applications. " +
-                        "Active l'option, reviens ici, puis touche à nouveau Installer."
+                        "Active l'option, reviens ici, puis touche à nouveau Installer.\n\n" +
+                        "L'app se ferme pendant l'installation : il suffit de la rouvrir ensuite."
                 )
-                GameButton("Installer", Modifier.fillMaxWidth()) { onInstall(state.apk) }
+                state.error?.let { Text(it, color = Palette.Alerte) }
+                if (state.installing) LinearProgressIndicator(Modifier.fillMaxWidth())
+                GameButton("Installer", Modifier.fillMaxWidth(), onClick = onInstall)
             }
             else -> Unit
         }

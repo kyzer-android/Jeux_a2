@@ -54,6 +54,7 @@ fun SessionScreen(vm: AppViewModel) {
             when (s.gameId) {
                 GinRamiDef.id -> GinTable(remember(s.view) { GinView.from(s.view) }, s, vm, leave)
             }
+            VoiceLayer(vm, s.opponent)
         }
     }
 

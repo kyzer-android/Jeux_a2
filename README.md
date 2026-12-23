@@ -23,7 +23,13 @@ Celui qui invite tient la partie sur son téléphone ; il peut la reprendre plus
 3. Dans la stack, mettre dans `FIREBASE_CREDENTIALS_BASE64` la même clé de service que pour App-visio.
 4. Publier à nouveau.
 
-## 3. Publier une version
+## 3. Appel audio pendant une partie en ligne (facultatif)
+
+Le jeu utilise le serveur LiveKit de one2one : rien à installer, aucun port à ouvrir. Dans la stack, renseigner
+`LIVEKIT_URL` (l'adresse https de one2one), `LK_API_KEY` et `LK_API_SECRET` (les mêmes valeurs que dans sa stack).
+`/health` répond alors `"voice":true`, et un micro apparaît près de l'adversaire. Le son passe par `audio/LiveKitVoice.kt`.
+
+## 4. Publier une version
 
 Un push ne compile rien. Lancer le workflow **Publier**, puis *Update the stack* dans Portainer : le serveur et l'app sont à jour ensemble.
 Au lancement suivant, l'app se bloque jusqu'à l'installation. Si le serveur est injoignable, elle laisse jouer.
@@ -31,12 +37,13 @@ Au lancement suivant, l'app se bloque jusqu'à l'installation. Si le serveur est
 Les APK sont signés avec `debug.keystore`, une clé fixe et publique : c'est ce qui permet d'installer par-dessus.
 Elle ne prouve donc pas l'origine d'un APK : n'installer que ceux du serveur ou de ce dépôt.
 
-## 4. Ajouter un jeu
+## 5. Ajouter un jeu
 
 | Dossier | Rôle |
 | --- | --- |
 | `core/` | contrat `TwoPlayerGame`, catalogue, chrono, sauvegarde |
 | `net/` | réseau local, serveur, reprise après coupure |
+| `audio/` | appel audio pendant une partie en ligne |
 | `maj/` | mise à jour obligatoire |
 | `ginrami/` | règles (barème dans `GinRules.kt`) et bot |
 | `ui/` | écrans |
