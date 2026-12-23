@@ -85,6 +85,11 @@ class GinGameTest {
         assertTrue(r.laidOff.isEmpty())
         assertEquals(Melds.best(junk).deadwood + 25, r.points)
         assertEquals(listOf(r.points, 0), g.view(1).scores)
+        // L'écran doit pouvoir annoncer la frappe et garder l'ancien score jusqu'au comptage.
+        assertEquals("knock", g.view(1).eventType)
+        assertEquals(40, g.view(1).eventCard)
+        assertEquals(0, g.view(1).scoreBefore(0))
+        assertEquals(0, g.view(1).scoreBefore(1))
     }
 
     @Test fun `frappe refusee au-dessus de dix`() {

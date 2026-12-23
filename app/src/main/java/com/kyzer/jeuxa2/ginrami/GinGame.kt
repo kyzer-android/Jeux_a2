@@ -136,6 +136,7 @@ class GinGame(private var target: Int = GinRules.TARGET, private val random: Ran
         taken = null
         drawn = null
         if (knock) {
+            event = event("knock", p, card)
             score(p)
             return true
         }

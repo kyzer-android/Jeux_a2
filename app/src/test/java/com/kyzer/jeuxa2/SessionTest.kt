@@ -196,9 +196,12 @@ class SessionTest {
             override fun sendAndClose(message: JSONObject) = send(message)
             override fun close() = Unit
         }
-        var toGuest = Pipe { guest.receive(it) }
+        // L'hôte répond parfois avant que la session de l'invité soit rangée dans sa variable.
+        val ready = java.util.concurrent.CountDownLatch(1)
+        var toGuest = Pipe { ready.await(); guest.receive(it) }
         host = HostSession(GinRamiDef, hostId, null, port = null, invited = Peer("G", "Bob", "chat"), onState = { h = it }, onSave = { saved = it })
         guest = RelayGuestSession(guestId, Pipe { host.receive(toGuest, it) }) { g = it }
+        ready.countDown()
         waitFor("debut") { h.up && g.up }
         host.lost(toGuest); guest.peerOnline(false)
         waitFor("coupure") { !h.up && !g.up }
