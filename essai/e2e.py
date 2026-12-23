@@ -43,11 +43,10 @@ def move():
     if t&{"Pioche une carte","Pioche au talon"}: tap("Talon,"); return "pioche"
     if "Rejette une carte" in t:
         h=hand(); assert len(h)==11,(len(h),h); c,b=max(h,key=lambda q:-dead([z for z,_ in h if z!=q[0]])*100+min(q[0]%13+1,10))
+        if dead([z for z,_ in h if z!=c])<=10:   # sans choisir de carte
+            tap("Frapper",exact=True) if seek("Frapper",True) else tap("Gin !",exact=True); time.sleep(2); return "frappe"
         # la bande visible d'une carte est a gauche : les suivantes la recouvrent
         adb("shell","input","tap",str(b[0]+30),str((b[1]+b[3])//2)); time.sleep(.5)
-        if dead([z for z,_ in h if z!=c])<=10:
-            tap("Frapper à") if dead([z for z,_ in h if z!=c]) else tap("Gin !",exact=True)
-            time.sleep(2); return "frappe"
         tap("Rejeter",exact=True); return "rejette"
     time.sleep(.4); return "attend"
 def dead(h):
@@ -134,7 +133,17 @@ def solo():
         if st=="fin": fin=time.time(); break
     find("Main suivante",wait=5); time.sleep(1.5); film.stop(); shot("resultat"); film.planche("frappe",fin-19,19.5,2,5); echelle("0"); tap("Main suivante"); find("Points morts"); time.sleep(1)
     tap("Menu",exact=True); tap("Reprendre",exact=True)
+    # tirer la carte de la defausse jusqu'a la main, entre la 3e et la 4e
+    P=lambda x,y:(str(round(31+x*2.77)),str(round(y*2.77)))
     end=time.time()+90
+    while time.time()<end and not seek("Pioche une carte",True): move()
+    top=[INV[x["content-desc"]] for x in nodes() if x.get("content-desc") in INV and box(x)[1]<620][-1]
+    adb("shell","input","swipe",*P(467,185),*P(330,300),"700"); time.sleep(1.5); h=[c for c,_ in hand()]
+    assert len(h)==11 and top in h,(top,h); assert 1<=h.index(top)<=5,("mauvaise place",h.index(top)); print("tiree de la defausse, place",h.index(top)); shot("tiree")
+    # viser a cote : un peu a gauche de la premiere carte, puis un peu au-dessus de la main
+    b=hand()[0][1]; adb("shell","input","tap",str(b[0]-35),str(b[1]+120)); time.sleep(.8); assert hand()[0][1][1]<b[1]-20,"a cote : pas prise"; shot("a-cote"); adb("shell","input","tap",str(b[0]-35),str(b[1]+90)); time.sleep(.6)
+    # deplacer la derniere carte tout a gauche
+    der=hand()[-1][0]; adb("shell","input","swipe",*P(680,320),*P(190,310),"900"); time.sleep(1.2); assert hand()[0][0]==der,"deplacement rate"; print("deplacement ok"); shot("deplacee")
     while time.time()<end:
         if seek("Rejette une carte",True):
             h=hand(); b=h[2][1]; adb("shell","input","swipe",str(b[0]+30),str(b[1]+90),str(b[0]+60),str(b[1]-300),"500"); time.sleep(1.2)
