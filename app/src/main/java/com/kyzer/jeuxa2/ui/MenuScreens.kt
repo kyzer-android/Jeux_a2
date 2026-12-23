@@ -216,14 +216,25 @@ fun HomeScreen(vm: AppViewModel) {
 private fun GamePicker(vm: AppViewModel) {
     val selected by vm.game.collectAsState()
     val seconds by vm.turnSeconds.collectAsState()
+    val target by vm.target.collectAsState()
     Catalogue.games.forEach { g -> GameTile(g, chosen = g == selected) { vm.game.value = g } }
-    Text("Temps par tour", fontWeight = FontWeight.ExtraBold)
+    Choice("Partie en", selected.targets.map { it to "$it" }, target.takeIf { it in selected.targets } ?: selected.defaultTarget, "points", vm::setTarget)
+    Choice("Temps par tour", listOf(30 to "30 s", 60 to "60 s", 0 to "Sans limite"), seconds, null, vm::setTurnSeconds)
+}
+
+/** Une rangée de choix exclusifs. */
+@Composable
+private fun Choice(title: String, options: List<Pair<Int, String>>, value: Int, unit: String?, onPick: (Int) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, fontWeight = FontWeight.ExtraBold)
+        unit?.let { Text("$value $it", fontWeight = FontWeight.ExtraBold, color = Palette.OrClair) }
+    }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(30 to "30 s", 60 to "60 s", 0 to "Sans limite").forEach { (value, label) ->
-            val on = value == seconds
+        options.forEach { (option, label) ->
+            val on = option == value
             Box(
-                Modifier.weight(if (value == 0) 1.5f else 1f).heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
-                    .background(if (on) Palette.Or else Color(0x33000000)).clickable(role = Role.RadioButton) { vm.setTurnSeconds(value) },
+                Modifier.weight(if (label.length > 6) 1.5f else 1f).heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
+                    .background(if (on) Palette.Or else Color(0x33000000)).clickable(role = Role.RadioButton) { onPick(option) },
                 contentAlignment = Alignment.Center,
             ) { Text(label, color = if (on) Palette.Encre else Color.White, fontWeight = FontWeight.ExtraBold, maxLines = 1) }
         }

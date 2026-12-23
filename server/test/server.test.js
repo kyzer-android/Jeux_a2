@@ -52,9 +52,9 @@ const table = async (port) => {
   const a = await phone(port, 'A', 'Alice');
   const b = await phone(port, 'B', 'Bob');
   await b.next('welcome');
-  a.send({ t: 'invite', to: 'B', game: 'gin-rami' });
-  const { invite, from, game } = await b.next('invite');
-  assert.deepStrictEqual([from.name, game], ['Alice', 'gin-rami']);
+  a.send({ t: 'invite', to: 'B', game: 'gin-rami', target: 150 });
+  const { invite, from, game, target } = await b.next('invite');
+  assert.deepStrictEqual([from.name, game, target], ['Alice', 'gin-rami', 150]);
   b.send({ t: 'accept', invite });
   const [sa, sb] = await Promise.all([a.next('start'), b.next('start')]);
   assert.deepStrictEqual([sa.role, sb.role, sa.peer.name, sa.table], ['host', 'guest', 'Bob', sb.table]);

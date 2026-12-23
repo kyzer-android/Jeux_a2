@@ -50,7 +50,7 @@ sealed interface Screen {
 data class Resumable(val gameId: String, val opponentId: String, val opponent: String, val data: JSONObject)
 
 /** Invitation reçue, quel que soit le réseau. */
-data class Incoming(val key: Any, val from: Peer, val game: GameDef, val accept: () -> Unit, val decline: () -> Unit)
+data class Incoming(val key: Any, val from: Peer, val game: GameDef, val target: Int, val accept: () -> Unit, val decline: () -> Unit)
 
 /** Invitation envoyée, en attente de réponse. */
 data class Outgoing(val to: Peer, val cancel: () -> Unit)
@@ -70,6 +70,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
     val playerName = MutableStateFlow(storage.playerName)
     val avatar = MutableStateFlow(storage.avatar)
     val turnSeconds = MutableStateFlow(storage.turnSeconds)
+    val target = MutableStateFlow(storage.target)
     val history = MutableStateFlow(storage.history())
     val resumable = MutableStateFlow(readResumable())
     val game = MutableStateFlow(Catalogue.games.first())
@@ -184,6 +185,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         turnSeconds.value = seconds
     }
 
+    /** Points à atteindre dans le jeu choisi : le dernier réglage, s'il existe pour ce jeu. */
+    fun targetFor(game: GameDef) = target.value.takeIf { it in game.targets } ?: game.defaultTarget
+
+    fun setTarget(points: Int) {
+        storage.target = points
+        target.value = points
+    }
+
     fun saveServer(address: String, password: String) {
         storage.serverUrl = address.trim().trimEnd('/').let { if (it.startsWith("http")) it else "https://$it" }
         storage.password = password.trim()
@@ -242,9 +251,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         val gen = ++generation
         viewModelScope.launch {
             val saved = resumable.value?.takeIf { resume }?.data
+            val points = pointsOf(saved, game)
             val host = withContext(Dispatchers.IO) {
                 runCatching {
-                    HostSession(game, identity(), saved, storage.turnSeconds * 1000L, invited = to.peer, onState = { onState(gen, it) }, onSave = storage::saveGame)
+                    HostSession(game, identity(), saved, storage.turnSeconds * 1000L, points, invited = to.peer, onState = { onState(gen, it) }, onSave = storage::saveGame)
                 }.getOrNull()
             }
             if (host == null || gen != generation) {
@@ -252,7 +262,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
                 return@launch
             }
             current = host
-            val cancel = node.invite(to, game.id, host.port) { why ->
+            val cancel = node.invite(to, game.id, points, host.port) { why ->
                 onMain {
                     if (gen != generation) return@onMain
                     outgoing.value = null
@@ -275,7 +285,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
             game == null || updater.state.value !is UpdateState.Ok -> i.decline("Ce joueur doit d'abord mettre l'app à jour.")
             busy() -> i.decline("${playerName.value} est déjà occupé.")
             else -> receive(
-                Incoming(i, i.from, game, accept = {
+                Incoming(i, i.from, game, i.target, accept = {
                     i.accept()
                     closeSession()
                     val gen = ++generation
@@ -285,6 +295,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
             )
         }
     }
+
+    /** Une partie reprise garde son nombre de points d'origine. */
+    private fun pointsOf(saved: JSONObject?, game: GameDef) =
+        saved?.optJSONObject("state")?.optInt("target")?.takeIf { it > 0 } ?: targetFor(game)
 
     private fun busy() = current != null || outgoing.value != null || incoming.value != null
 
@@ -305,7 +319,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
     fun invite(to: OnlinePlayer, resume: Boolean) {
         closeSession()
         wantsResume = resume
-        online.send(JSONObject().put("t", "invite").put("to", to.peer.id).put("game", game.value.id))
+        online.send(JSONObject().put("t", "invite").put("to", to.peer.id).put("game", game.value.id)
+            .put("target", pointsOf(resumable.value?.takeIf { resume }?.data, game.value)))
         outgoing.value = Outgoing(to.peer) {
             online.send(JSONObject().put("t", "cancel"))
             outgoing.value = null
@@ -314,14 +329,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
 
     override fun onWelcome() = Push.token { online.send(JSONObject().put("t", "fcm").put("token", it)) }
 
-    override fun onInvite(invite: String, from: Peer, game: String) {
+    override fun onInvite(invite: String, from: Peer, game: String, target: Int) {
         val reply = { type: String -> online.send(JSONObject().put("t", type).put("invite", invite)) }
         val def = Catalogue.find(game)
         if (def == null || busy() || updater.state.value !is UpdateState.Ok) {
             if (incoming.value?.key != invite) reply("decline")
             return
         }
-        receive(Incoming(invite, from, def, accept = { reply("accept") }, decline = { reply("decline") }))
+        receive(Incoming(invite, from, def, target, accept = { reply("accept") }, decline = { reply("decline") }))
     }
 
     override fun onInviteEnd(invite: String) {
@@ -343,7 +358,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         screen.value = Screen.Session
         current = if (host) {
             val saved = readResumable()?.takeIf { wantsResume && it.opponentId == peer.id && it.gameId == game }?.data
-            HostSession(def, identity(), saved, storage.turnSeconds * 1000L, port = null, invited = peer, onState = { onState(gen, it) }, onSave = storage::saveGame)
+            HostSession(def, identity(), saved, storage.turnSeconds * 1000L, targetFor(def), port = null, invited = peer, onState = { onState(gen, it) }, onSave = storage::saveGame)
                 .also { onlineHost = it }
         } else {
             RelayGuestSession(identity(), link) { onState(gen, it) }.also { onlineGuest = it }
@@ -382,7 +397,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         closeSession()
         val gen = ++generation
         screen.value = Screen.Session
-        current = SoloSession(def, bot, storage.turnSeconds * 1000L) { onState(gen, it) }
+        current = SoloSession(def, bot, storage.turnSeconds * 1000L, targetFor(def)) { onState(gen, it) }
     }
 
     fun act(type: String, card: Int = -1) {

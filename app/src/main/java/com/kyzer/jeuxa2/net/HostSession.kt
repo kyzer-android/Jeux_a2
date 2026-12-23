@@ -19,6 +19,8 @@ class HostSession(
     saved: JSONObject?,
     /** Temps par tour, 0 = sans limite. Une partie reprise garde son réglage. */
     turnMs: Long = 0,
+    /** Points à atteindre ; idem, une partie reprise garde le sien. */
+    private val target: Int = def.defaultTarget,
     /** Null pour une partie en ligne : les messages arrivent alors par [receive]. */
     port: Int? = Protocol.GAME_PORT,
     /** Joueur invité ; s'il est connu, personne d'autre ne peut prendre sa place. */
@@ -132,7 +134,7 @@ class HostSession(
         guestId = id
         guestName = m.optString("name").take(20).ifBlank { "Invité" }
         guestAvatar = m.optString("avatar").take(20)
-        if (game == null) game = def.create()
+        if (game == null) game = def.create(target)
         publish()
     }
 
@@ -150,7 +152,7 @@ class HostSession(
             return
         }
         // Le chrono s'arrête tant que l'autre joueur est déconnecté.
-        clock.update(g.turnKey, run = guest != null)
+        clock.update(g.turnKey, run = guest != null, introMs = g.introMs)
         val time = clock.snapshot()
         guest?.send(
             JSONObject().put("t", "state").put("game", def.id).put("host", me.name).put("avatar", me.avatar)

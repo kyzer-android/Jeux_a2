@@ -13,12 +13,13 @@ class SoloSession(
     private val def: GameDef,
     private val bot: Bot,
     turnMs: Long = 0,
+    target: Int = def.defaultTarget,
     /** Temps de réflexion affiché, pour qu'on puisse suivre ce que fait le bot. */
     private val delayMs: Long = 900,
     private val onState: (SessionState) -> Unit,
 ) : Session {
     private val exec = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "jeux-solo").apply { isDaemon = true } }
-    private val game = def.create()
+    private val game = def.create(target)
     private var paused = false
     private val clock = TurnClock(exec, turnMs) {
         game.playForTimeout()
@@ -53,15 +54,17 @@ class SoloSession(
     }
 
     private fun show() {
-        clock.update(game.turnKey, run = !paused)
+        clock.update(game.turnKey, run = !paused, introMs = game.introMs)
         onState(SessionState.Playing(def.id, "Bot", BOT_AVATAR, connected = true, view = game.viewFor(0), clock = clock.snapshot(), solo = true))
     }
 
     private fun publish() {
         show()
         val move = bot.play(game.viewFor(1)) ?: return
+        // Le bot attend la fin de la distribution (sauf dans les tests, où il joue sans délai).
+        val wait = if (delayMs > 0) delayMs + game.introMs else 0
         try {
-            exec.schedule({ if (game.act(1, move)) publish() }, delayMs, TimeUnit.MILLISECONDS)
+            exec.schedule({ if (game.act(1, move)) publish() }, wait, TimeUnit.MILLISECONDS)
         } catch (_: RejectedExecutionException) {
         }
     }

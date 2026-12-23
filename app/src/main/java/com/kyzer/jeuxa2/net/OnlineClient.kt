@@ -29,7 +29,7 @@ data class OnlinePlayer(val peer: Peer, val online: Boolean, val playing: Boolea
  */
 class OnlineClient(private val events: Events) {
     interface Events {
-        fun onInvite(invite: String, from: Peer, game: String)
+        fun onInvite(invite: String, from: Peer, game: String, target: Int)
         fun onInviteEnd(invite: String)
         fun onInviteFailed(why: String)
         fun onStart(table: String, host: Boolean, game: String, peer: Peer)
@@ -135,7 +135,7 @@ class OnlineClient(private val events: Events) {
                     p.peer()?.let { OnlinePlayer(it, p.optBoolean("online"), p.optBoolean("playing"), p.optBoolean("reachable")) }
                 }
             }
-            "invite" -> m.getJSONObject("from").peer()?.let { events.onInvite(m.getString("invite"), it, m.optString("game")) }
+            "invite" -> m.getJSONObject("from").peer()?.let { events.onInvite(m.getString("invite"), it, m.optString("game"), m.optInt("target")) }
             "invite-end" -> events.onInviteEnd(m.getString("invite"))
             "invite-failed" -> events.onInviteFailed(m.optString("why"))
             "start" -> {

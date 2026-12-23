@@ -23,13 +23,16 @@ class TurnClock(
     private var startedAt = 0L
     private var pending: ScheduledFuture<*>? = null
 
-    /** À appeler après chaque changement. [turnKey] change à chaque tour ; null = personne ne joue. */
-    fun update(turnKey: String?, run: Boolean) {
+    /**
+     * À appeler après chaque changement. [turnKey] change à chaque tour ; null = personne ne joue.
+     * [introMs] s'ajoute au premier départ du tour : l'écran montre un cadran plein pendant ce temps.
+     */
+    fun update(turnKey: String?, run: Boolean, introMs: Long = 0) {
         if (totalMs <= 0) return
         if (turnKey != turn) {
             stop()
             turn = turnKey
-            leftMs = totalMs
+            leftMs = totalMs + introMs
         }
         if (turnKey != null && run) start() else stop()
     }

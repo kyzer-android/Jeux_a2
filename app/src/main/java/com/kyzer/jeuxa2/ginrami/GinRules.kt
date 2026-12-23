@@ -8,7 +8,11 @@ object GinRules {
     const val KNOCK_MAX = 10
     const val GIN_BONUS = 25
     const val UNDERCUT_BONUS = 25
+    val TARGETS = listOf(50, 100, 150, 200)
     const val TARGET = 100
+
+    /** Durée de la distribution à l'écran (voir ui/Deal.kt). */
+    const val DEAL_MS = 5_500L
 
     /** La main est nulle quand il ne reste que 2 cartes au talon. */
     const val STOCK_MIN = 2
@@ -29,10 +33,12 @@ val GinRamiDef = GameDef(
             "et il ne peut rien ajouter.",
         "Contre" to "Si l'autre a autant ou moins de points morts que toi quand tu frappes, " +
             "c'est lui qui marque la différence plus ${GinRules.UNDERCUT_BONUS}.",
-        "Fin" to "Le premier à ${GinRules.TARGET} points gagne. " +
+        "Fin" to "Le premier au nombre de points choisi (${GinRules.TARGETS.joinToString(", ")}) gagne. " +
             "S'il ne reste que ${GinRules.STOCK_MIN} cartes au talon, la main est nulle.",
     ),
-    create = { GinGame() },
+    targets = GinRules.TARGETS,
+    defaultTarget = GinRules.TARGET,
+    create = { GinGame(it) },
     restore = { GinGame.restore(it) },
     bot = GinBot,
 )

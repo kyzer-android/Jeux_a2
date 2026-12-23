@@ -22,6 +22,7 @@ data class GinResult(
 data class GinView(
     val match: String,
     val me: Int,
+    val target: Int,
     val hand: List<Int>,
     val oppCount: Int,
     val top: Int?,
@@ -54,6 +55,7 @@ data class GinView(
         fun from(j: JSONObject) = GinView(
             match = j.getString("match"),
             me = j.getInt("me"),
+            target = j.optInt("target", GinRules.TARGET),
             hand = j.getJSONArray("hand").ints(),
             oppCount = j.getInt("oppCount"),
             top = j.card("top"),
@@ -93,5 +95,18 @@ data class GinView(
         private fun JSONObject.cards(key: String) = optJSONArray(key)?.ints().orEmpty()
         private fun JSONObject.melds(key: String) =
             (optJSONArray(key) ?: JSONArray()).let { a -> List(a.length()) { a.getJSONArray(it).ints() } }
+    }
+}
+
+/** Pour chaque carte ajoutée par le défenseur, la combinaison de celui qui a frappé qui la reçoit. */
+fun GinResult.layOffTargets(): List<Int> {
+    val grown = knockerMelds.map { it.toMutableList() }
+    return laidOff.map { card ->
+        val target = grown.indexOfFirst { m ->
+            val run = m[0].rank != m[1].rank
+            if (run) card.suit == m[0].suit && (card == m.min() - 1 || card == m.max() + 1) else card.rank == m[0].rank
+        }
+        if (target >= 0) grown[target] += card
+        target.coerceAtLeast(0)
     }
 }

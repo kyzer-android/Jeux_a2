@@ -71,7 +71,7 @@ const createHub = ({ players, pusher = null, inviteMs = INVITE_MS, log = console
     if (invite.pushed) push(invite.to, { type: 'invite-end', invite: invite.id }, 60_000);
   };
 
-  const inviteMessage = (i) => ({ t: 'invite', invite: i.id, from: card(i.from), game: i.game });
+  const inviteMessage = (i) => ({ t: 'invite', invite: i.id, from: card(i.from), game: i.game, target: i.target });
 
   const handlers = {
     async invite(id, m) {
@@ -80,7 +80,7 @@ const createHub = ({ players, pusher = null, inviteMs = INVITE_MS, log = console
       if (to === id || !players.data[to]) return fail('Ce joueur est introuvable.');
       if (tableOf(to)) return fail(`${card(to).name} est déjà en partie.`);
       for (const old of [...invites.values()]) if (old.from === id) withdraw(old);
-      const invite = { id: randomUUID(), from: id, to, game: text(m.game, 40) };
+      const invite = { id: randomUUID(), from: id, to, game: text(m.game, 40), target: Number.isInteger(m.target) ? m.target : 0 };
       invites.set(invite.id, invite);
       invite.timer = setTimeout(() => {
         withdraw(invite);

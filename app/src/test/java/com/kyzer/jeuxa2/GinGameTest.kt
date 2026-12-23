@@ -1,7 +1,9 @@
 package com.kyzer.jeuxa2
 
 import com.kyzer.jeuxa2.ginrami.GinGame
+import com.kyzer.jeuxa2.ginrami.GinResult
 import com.kyzer.jeuxa2.ginrami.GinView
+import com.kyzer.jeuxa2.ginrami.layOffTargets
 import com.kyzer.jeuxa2.ginrami.Melds
 import com.kyzer.jeuxa2.ginrami.Phase
 import org.json.JSONArray
@@ -21,7 +23,7 @@ class GinGameTest {
     /** Partie forcee dans un etat precis, le joueur 0 devant rejeter. */
     private fun rigged(h0: List<Int>, h1: List<Int>, scores: List<Int> = listOf(0, 0), stock: Int = 20): GinGame {
         val left = (0 until 52).toList() - h0.toSet() - h1.toSet()
-        val s = GinGame(Random(1)).save()
+        val s = GinGame(random = Random(1)).save()
             .put("hands", JSONArray(listOf(JSONArray(h0), JSONArray(h1))))
             .put("stock", JSONArray(left.take(stock)))
             .put("discard", JSONArray(left.drop(stock)))
@@ -35,7 +37,7 @@ class GinGameTest {
     private val junk = listOf(5, 8, 10, 14, 17, 22, 28, 30, 41, 47)
 
     @Test fun `donne initiale`() {
-        val g = GinGame(Random(3))
+        val g = GinGame(random = Random(3))
         val v = List(2) { g.view(it) }
         assertEquals(20, (v[0].hand + v[1].hand).toSet().size)
         assertEquals(31, v[0].stock)
@@ -44,7 +46,7 @@ class GinGameTest {
     }
 
     @Test fun `deux refus obligent a piocher au talon`() {
-        val g = GinGame(Random(3))
+        val g = GinGame(random = Random(3))
         val first = g.view(0).turn
         assertFalse(g.act(1 - first, a("pass")))
         assertFalse(g.act(first, a("stock")))
@@ -56,7 +58,7 @@ class GinGameTest {
     }
 
     @Test fun `la carte prise a la defausse ne peut pas etre rejetee`() {
-        val g = GinGame(Random(3))
+        val g = GinGame(random = Random(3))
         val p = g.view(0).turn
         val top = g.view(p).top!!
         assertTrue(g.act(p, a("take")))
@@ -65,7 +67,7 @@ class GinGameTest {
     }
 
     @Test fun `la vue ne revele pas les cartes de l'autre`() {
-        val g = GinGame(Random(3))
+        val g = GinGame(random = Random(3))
         val p = g.view(0).turn
         g.act(p, a("pass")); g.act(1 - p, a("pass")); g.act(p, a("stock"))
         val other = g.view(1 - p)
@@ -130,7 +132,7 @@ class GinGameTest {
     @Test fun `parties aleatoires completes`() {
         val rnd = Random(42)
         repeat(300) { n ->
-            var g = GinGame(Random(n.toLong()))
+            var g = GinGame(random = Random(n.toLong()))
             var moves = 0
             while (!g.finished) {
                 check(++moves < 20_000)
@@ -161,7 +163,7 @@ class GinGameTest {
 
     @Test fun `le temps ecoule joue toujours un coup legal, sans jamais frapper`() {
         repeat(100) { n ->
-            val g = GinGame(Random(n.toLong()))
+            val g = GinGame(random = Random(n.toLong()))
             var turns = 0
             while (g.turnKey != null) {
                 val key = g.turnKey
@@ -171,5 +173,22 @@ class GinGameTest {
             }
             assertEquals("void", g.view(0).result!!.type)
         }
+    }
+
+    @Test fun `la partie s'arrete au nombre de points choisi, y compris apres une reprise`() {
+        for ((target, over) in listOf(50 to true, 200 to false)) {
+            val saved = rigged(gin + 40, junk, scores = listOf(40, 0)).save().put("target", target)
+            val g = GinGame.restore(JSONObject(saved.toString()))
+            assertEquals(target, g.view(1).target)
+            g.act(0, a("knock", 40))
+            assertEquals(over, g.finished)
+            assertEquals(target, GinGame.restore(g.save()).view(0).target)
+        }
+    }
+
+    @Test fun `chaque carte ajoutee retrouve sa combinaison`() {
+        // Frappe : brelan de rois et 6-7-8 de coeur ; ajouts : 5 et 4 de coeur (en chaine), 9 de coeur, 4e roi.
+        val r = GinResult("knock", 0, 5, 0, listOf(listOf(12, 25, 38), listOf(18, 19, 20)), emptyList(), 0, emptyList(), emptyList(), 5, listOf(17, 16, 21, 51))
+        assertEquals(listOf(1, 1, 1, 0), r.layOffTargets())
     }
 }

@@ -18,7 +18,7 @@ interface TwoPlayerGame {
     /**
      * Ce que ce joueur a le droit de voir. Champs communs à tous les jeux, utilisés
      * par l'historique : "match" (identifiant), "me" (0 ou 1), "scores" ([hôte, invité])
-     * et "phase", qui vaut "MATCH_OVER" en fin de partie.
+     * "target" (points à atteindre) et "phase", qui vaut "MATCH_OVER" en fin de partie.
      */
     fun viewFor(player: Int): JSONObject
 
@@ -30,6 +30,12 @@ interface TwoPlayerGame {
 
     /** Identifie le tour en cours, pour le chrono ; null quand personne n'a à jouer. */
     val turnKey: String?
+
+    /**
+     * Durée de l'animation qui précède ce tour (distribution…), en ms : le chrono et le bot
+     * attendent qu'elle soit finie. 0 le plus souvent.
+     */
+    val introMs: Long get() = 0
 
     /** Temps écoulé : joue un coup raisonnable et légal à la place du joueur dont c'est le tour. */
     fun playForTimeout()
@@ -46,7 +52,10 @@ class GameDef(
     val name: String,
     val tagline: String,
     val rules: List<Pair<String, String>>,
-    val create: () -> TwoPlayerGame,
+    /** Nombres de points proposés pour gagner une partie, puis celui choisi par défaut. */
+    val targets: List<Int>,
+    val defaultTarget: Int,
+    val create: (target: Int) -> TwoPlayerGame,
     val restore: (JSONObject) -> TwoPlayerGame,
     /** Null si le jeu ne se joue qu'à deux. */
     val bot: Bot? = null,
