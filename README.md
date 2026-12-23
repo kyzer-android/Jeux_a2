@@ -11,6 +11,8 @@ Sans compte, sans pub, sans serveur.
 2. Premier téléphone : **Gin rami**, puis **Créer une partie**.
 3. Second téléphone : **Gin rami**, puis **Rejoindre une partie**.
 
+Pour s'entraîner seul : **Gin rami**, puis **Jouer contre le bot**.
+
 Celui qui crée la partie la garde sur son téléphone : il peut la reprendre plus tard.
 
 ## Clé de signature (une seule fois)
@@ -46,7 +48,7 @@ Puis, dans GitHub, *Settings > Secrets and variables > Actions*, créer deux sec
 | `core/` | contrat `TwoPlayerGame`, catalogue, sauvegarde |
 | `net/` | découverte, connexion, reprise après coupure |
 | `maj/` | mise à jour obligatoire |
-| `ginrami/` | règles du gin rami (barème dans `GinRules.kt`) |
+| `ginrami/` | règles du gin rami (barème dans `GinRules.kt`) et bot |
 | `ui/` | écrans |
 
 Les étapes sont décrites dans `core/Catalogue.kt`.

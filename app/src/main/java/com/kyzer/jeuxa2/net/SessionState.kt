@@ -16,6 +16,8 @@ sealed interface SessionState {
         val opponent: String,
         val connected: Boolean,
         val view: JSONObject,
+        /** Contre le bot : ni réseau, ni sauvegarde, ni historique. */
+        val solo: Boolean = false,
     ) : SessionState
 
     /** La session est finie, avec une explication à afficher. */

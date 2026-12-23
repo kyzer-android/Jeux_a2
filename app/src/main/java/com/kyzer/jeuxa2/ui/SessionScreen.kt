@@ -75,7 +75,12 @@ fun SessionScreen(vm: AppViewModel) {
         AlertDialog(
             onDismissRequest = { confirmLeave = false },
             title = { Text("Quitter la partie ?") },
-            text = { Text("Elle est gardée sur le téléphone de celui qui l'a créée. Il pourra la reprendre, et l'autre la rejoindre.") },
+            text = {
+                Text(
+                    if ((state as? SessionState.Playing)?.solo == true) "Une partie contre le bot n'est pas gardée."
+                    else "Elle est gardée sur le téléphone de celui qui l'a créée. Il pourra la reprendre, et l'autre la rejoindre."
+                )
+            },
             confirmButton = { TextButton({ confirmLeave = false; vm.home() }) { Text("Quitter") } },
             dismissButton = { TextButton({ confirmLeave = false }) { Text("Rester") } },
         )
