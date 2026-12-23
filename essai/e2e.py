@@ -168,7 +168,7 @@ def enligne():
     adb("shell","input","keyevent","4"); tap("Quitter",exact=True); find("Jouer en local"); cmd("oublie")
 def invite():
     moi=[k for k in json.load(open("/tmp/jeux/joueurs.json")) if k!="robot-en-ligne"][0]
-    cmd("invite "+moi); find("t'invite"); shot("invitation-recue"); tap("Jouer",exact=True); find("Points morts"); time.sleep(1.5); shot("table-invite"); find("67 points")
+    cmd("invite "+moi); find("t'invite"); shot("invitation-recue"); tap("Jouer",exact=True); find("Points morts"); time.sleep(1.5); shot("table-invite"); find("67 points"); film=Film(); echelle("1"); time.sleep(4); film.stop(); echelle("0")
     adb("shell","input","keyevent","4"); tap("Quitter",exact=True); find("Jouer en local")
 def maj():
     os.makedirs("server/app",exist_ok=True); shutil.copy(apk,"server/app/jeux-a2.apk"); import hashlib
