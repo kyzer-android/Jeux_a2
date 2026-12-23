@@ -2,6 +2,13 @@
 
 Modifier ce fichier sur `main` ou `gin-rami` lance la publication (voir `.github/workflows/publish.yml`).
 
+## Nouveau jeu : le Ramicube
+
+- Des tuiles, des suites et des groupes, sur une table que l'on peut réarranger librement
+- Contre le bot, en local ou en ligne, en 1 à 3 manches ou jusqu'à 100, 200 ou 300 points
+- Le coup de l'autre se voit en direct
+- Un appui pose une combinaison formée sur le chevalet
+
 ## Se parler en jouant
 
 - Appel audio pendant une partie en ligne : un micro près de l'adversaire ; l'autre accepte ou refuse
