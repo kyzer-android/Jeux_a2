@@ -6,6 +6,7 @@ import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /** Ce que fait un invité quel que soit le réseau : se présenter, afficher ce que l'hôte envoie. */
@@ -15,6 +16,20 @@ abstract class GuestBase(private val me: Identity, private val onState: (Session
     @Volatile protected var last: SessionState.Playing? = null
         private set
 
+    @Volatile private var heardAt = System.nanoTime()
+    private val pulse = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "jeux-signe").apply { isDaemon = true } }
+
+    init {
+        pulse.scheduleWithFixedDelay({ beat() }, Protocol.BEAT_MS, Protocol.BEAT_MS, TimeUnit.MILLISECONDS)
+    }
+
+    /** Fait signe à l'hôte, et arrête le chrono affiché s'il ne répond plus. */
+    private fun beat() {
+        if (last?.connected != true) return
+        send(JSONObject().put("t", "beat"))
+        if (System.nanoTime() - heardAt > Protocol.QUIET_MS * 1_000_000) lost()
+    }
+
     /** Envoie un message à l'hôte, si le canal est ouvert. */
     protected abstract fun send(message: JSONObject)
     protected abstract fun shutdown()
@@ -23,6 +38,7 @@ abstract class GuestBase(private val me: Identity, private val onState: (Session
 
     override fun stop() {
         running = false
+        pulse.shutdownNow()
         shutdown()
     }
 
@@ -31,7 +47,7 @@ abstract class GuestBase(private val me: Identity, private val onState: (Session
     protected fun lost() {
         val playing = last ?: return
         if (running && playing.connected) {
-            last = playing.copy(connected = false, clock = playing.clock?.copy(running = false)).also(onState)
+            last = playing.copy(connected = false, clock = playing.clock?.paused()).also(onState)
         }
     }
 
@@ -43,7 +59,10 @@ abstract class GuestBase(private val me: Identity, private val onState: (Session
 
     fun receive(m: JSONObject) {
         if (!running) return
+        heardAt = System.nanoTime()
         when (m.optString("t")) {
+            // L'hôte répond à nouveau alors qu'on le croyait perdu : on lui redemande l'état.
+            "beat" -> if (last?.connected == false) hello()
             "state" -> {
                 val view = m.optJSONObject("view") ?: return
                 val clock = m.optLong("total").takeIf { it > 0 }?.let { Clock(m.optLong("left"), it, running = true) }

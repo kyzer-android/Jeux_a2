@@ -213,4 +213,39 @@ class SessionTest {
         host.stop()
         waitFor("fin") { g is SessionState.Ended }
     }
+
+    /** L'autre telephone se tait sans que la liaison soit declaree coupee : le chrono s'arrete des deux cotes, puis repart. */
+    @Test fun `silence de l'autre, le chrono s'arrete`() {
+        lateinit var host: HostSession
+        lateinit var guest: RelayGuestSession
+        val cut = java.util.concurrent.atomic.AtomicBoolean(false)
+        class Pipe(val to: (JSONObject) -> Unit) : Link {
+            override fun send(message: JSONObject) { if (!cut.get()) to(JSONObject(message.toString())) }
+            override fun sendAndClose(message: JSONObject) = send(message)
+            override fun close() = Unit
+        }
+        val ready = java.util.concurrent.CountDownLatch(1)
+        val toGuest = Pipe { ready.await(); guest.receive(it) }
+        host = HostSession(GinRamiDef, hostId, null, 3_000, port = null, invited = Peer("G", "Bob", "chat"), onState = { h = it }, onSave = {})
+        guest = RelayGuestSession(guestId, Pipe { host.receive(toGuest, it) }) { g = it }
+        ready.countDown()
+        waitFor("debut") { h.up && g.up }
+        // Le tour dure 5,5 s de distribution + 3 s : la coupure tombe dedans.
+        Thread.sleep(1_500)
+        val turn = h.view!!.toString()
+        cut.set(true)
+        waitFor("silence", 6_500) { !h.up && !g.up }
+        val left = (h as SessionState.Playing).clock!!
+        assertEquals(false, left.running)
+        // Le temps du silence est rendu.
+        assertTrue(left.leftMs > 5_500)
+        Thread.sleep(4_000)
+        assertEquals(turn, h.view!!.toString()) // personne ne joue pendant la coupure
+        cut.set(false)
+        waitFor("retour") { h.up && g.up }
+        val a = (h as SessionState.Playing).clock!!; val b = (g as SessionState.Playing).clock!!
+        assertTrue(a.running && b.running)
+        assertTrue(kotlin.math.abs(a.remaining() - b.remaining()) < 300)
+        host.stop(); guest.stop()
+    }
 }

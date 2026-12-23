@@ -21,6 +21,12 @@ object Protocol {
     /** Sans rien recevoir pendant ce délai, la connexion est considérée comme perdue. */
     const val SILENCE_MS = 12_000
     const val MAX_LINE = 64 * 1024
+
+    /** Pendant une partie, chaque téléphone fait signe à l'autre à ce rythme, en local comme en ligne. */
+    const val BEAT_MS = 1_000L
+
+    /** Sans signe de l'autre pendant ce délai, le chrono s'arrête, bien avant que le réseau ne déclare la coupure. */
+    const val QUIET_MS = 4_000L
 }
 
 /** Un canal vers l'autre joueur : TCP sur le Wi-Fi, ou relais par le serveur. */

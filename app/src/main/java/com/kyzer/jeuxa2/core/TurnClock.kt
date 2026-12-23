@@ -5,8 +5,14 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
-/** État du chrono, à afficher : temps restant au moment de l'envoi. */
-data class Clock(val leftMs: Long, val totalMs: Long, val running: Boolean)
+/** État du chrono, à afficher : temps restant [leftMs] à l'instant [at] (horloge de ce téléphone). */
+data class Clock(val leftMs: Long, val totalMs: Long, val running: Boolean, val at: Long = System.nanoTime()) {
+    /** Temps restant maintenant, même si l'écran se dessine longtemps après la réception. */
+    fun remaining() = if (running) (leftMs - (System.nanoTime() - at) / 1_000_000).coerceAtLeast(0) else leftMs
+
+    /** Le même, arrêté là où il en est. */
+    fun paused() = copy(leftMs = remaining(), running = false, at = System.nanoTime())
+}
 
 /**
  * Chronomètre d'un tour. Il vit là où vit la partie, sur le même thread qu'elle :
@@ -20,6 +26,9 @@ class TurnClock(
 ) {
     private var turn: String? = null
     private var leftMs = 0L
+
+    /** Durée complète du tour en cours, distribution comprise. */
+    private var fullMs = 0L
     private var startedAt = 0L
     private var pending: ScheduledFuture<*>? = null
 
@@ -32,9 +41,15 @@ class TurnClock(
         if (turnKey != turn) {
             stop()
             turn = turnKey
-            leftMs = totalMs + introMs
+            fullMs = totalMs + introMs
+            leftMs = fullMs
         }
         if (turnKey != null && run) start() else stop()
+    }
+
+    /** Rend du temps au joueur, sans dépasser un tour complet : celui d'une coupure repérée après coup. */
+    fun refund(ms: Long) {
+        if (turn != null && pending == null) leftMs = (leftMs + ms).coerceAtMost(fullMs)
     }
 
     fun snapshot(): Clock? =

@@ -101,15 +101,21 @@ data class GinView(
     }
 }
 
-/** Pour chaque carte ajoutée par le défenseur, la combinaison de celui qui a frappé qui la reçoit. */
-fun GinResult.layOffTargets(): List<Int> {
+/** Où va une carte ajoutée : dans quelle combinaison, et si elle se range devant (4 sur 5-6-7) ou derrière. */
+data class LayOff(val meld: Int, val front: Boolean)
+
+/** Pour chaque carte ajoutée par le défenseur, dans l'ordre, sa place chez celui qui a frappé. */
+fun GinResult.layOffs(): List<LayOff> {
     val grown = knockerMelds.map { it.toMutableList() }
     return laidOff.map { card ->
         val target = grown.indexOfFirst { m ->
             val run = m[0].rank != m[1].rank
             if (run) card.suit == m[0].suit && (card == m.min() - 1 || card == m.max() + 1) else card.rank == m[0].rank
         }
-        if (target >= 0) grown[target] += card
-        target.coerceAtLeast(0)
+        val meld = target.coerceAtLeast(0)
+        val run = grown[meld][0].rank != grown[meld][1].rank
+        val front = run && card < grown[meld].min()
+        if (front) grown[meld].add(0, card) else grown[meld] += card
+        LayOff(meld, front)
     }
 }

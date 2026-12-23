@@ -8,6 +8,7 @@ import java.io.IOException
 import java.net.ServerSocket
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
 
 /**
  * Côté hôte : détient la partie, valide les coups et diffuse à chacun sa vue.
@@ -47,15 +48,32 @@ class HostSession(
     private var guest: Link? = null
     private val turnMs = saved?.optLong("turnMs") ?: turnMs
     private val clock = TurnClock(exec, this.turnMs) {
-        game?.playForTimeout()
+        // L'autre ne répond déjà plus : ce n'est pas lui qui est lent, c'est la liaison. On ne joue pas à sa place.
+        if (guest != null && silence() > Protocol.QUIET_MS / 2) quiet = true else game?.playForTimeout()
         publish()
     }
+
+    /** Dernier signe de l'autre téléphone, et s'il est resté muet trop longtemps. */
+    private var heardAt = System.nanoTime()
+    private var quiet = false
+    private fun silence() = (System.nanoTime() - heardAt) / 1_000_000
 
     val port: Int get() = server?.localPort ?: 0
 
     init {
         server?.let { Thread({ acceptLoop(it) }, "jeux-accueil").apply { isDaemon = true }.start() }
         run { publish() }
+        exec.scheduleWithFixedDelay({ beat() }, Protocol.BEAT_MS, Protocol.BEAT_MS, TimeUnit.MILLISECONDS)
+    }
+
+    /** Fait signe à l'autre, et vérifie qu'il répond encore. */
+    private fun beat() {
+        val link = guest ?: return
+        link.send(JSONObject().put("t", "beat"))
+        if (!quiet && silence() > Protocol.QUIET_MS) {
+            quiet = true
+            publish()
+        }
     }
 
     override fun act(action: JSONObject) = run { play(0, action) }
@@ -111,7 +129,15 @@ class HostSession(
             if (m.optString("t") == "hello") welcome(c, m) else c.close()
             return
         }
-        if (m.optString("t") == "act") m.optJSONObject("a")?.let { play(1, it) }
+        heardAt = System.nanoTime()
+        val back = quiet
+        quiet = false
+        when (m.optString("t")) {
+            "act" -> m.optJSONObject("a")?.let { play(1, it) }
+            // Il a perdu le fil sans que la liaison soit coupée : on lui renvoie l'état.
+            "hello" -> publish()
+            else -> if (back) publish()
+        }
     }
 
     private fun welcome(c: Link, m: JSONObject) {
@@ -131,6 +157,8 @@ class HostSession(
         val old = guest
         guest = c
         old?.close()
+        heardAt = System.nanoTime()
+        quiet = false
         guestId = id
         guestName = m.optString("name").take(20).ifBlank { "Invité" }
         guestAvatar = m.optString("avatar").take(20)
@@ -151,8 +179,11 @@ class HostSession(
             onState(SessionState.Waiting)
             return
         }
-        // Le chrono s'arrête tant que l'autre joueur est déconnecté.
-        clock.update(g.turnKey, run = guest != null, introMs = g.introMs)
+        // Le chrono s'arrête tant que l'autre joueur est déconnecté ou muet, et le temps du silence est rendu.
+        val linked = guest != null && !quiet
+        val wasRunning = clock.snapshot()?.running == true
+        clock.update(g.turnKey, run = linked, introMs = g.introMs)
+        if (!linked && wasRunning) clock.refund(silence())
         val time = clock.snapshot()
         guest?.send(
             JSONObject().put("t", "state").put("game", def.id).put("host", me.name).put("avatar", me.avatar)
@@ -164,6 +195,6 @@ class HostSession(
             else JSONObject().put("game", def.id).put("guestId", guestId).put("guestName", guestName)
                 .put("guestAvatar", guestAvatar).put("turnMs", turnMs).put("state", g.save())
         )
-        onState(SessionState.Playing(def.id, guestName, guestAvatar, guest != null, g.viewFor(0), time))
+        onState(SessionState.Playing(def.id, guestName, guestAvatar, linked, g.viewFor(0), time))
     }
 }
