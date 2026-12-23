@@ -59,4 +59,8 @@ class GameDef(
     val restore: (JSONObject) -> TwoPlayerGame,
     /** Null si le jeu ne se joue qu'à deux. */
     val bot: Bot? = null,
+    /** Temps par tour proposés, en secondes ; 0 = sans limite. */
+    val turnChoices: List<Int> = listOf(30, 60, 0),
+    /** Comment dire une valeur de [targets] : « 100 points », « 2 manches »… */
+    val targetName: (Int) -> String = { "$it points" },
 )
