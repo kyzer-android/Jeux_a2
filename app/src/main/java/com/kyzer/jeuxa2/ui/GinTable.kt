@@ -269,7 +269,11 @@ private fun Hand(
                                     drag = (drag ?: Offset.Zero) + amount
                                 }
                             },
-                        border = if (card == selected || card == fresh) Palette.Safran else null,
+                        border = when (card) {
+                            selected -> Palette.Safran
+                            fresh -> Palette.Combinaisons[0] // carte tout juste piochée
+                            else -> null
+                        },
                         band = groups[card]?.let { Palette.Combinaisons[it % Palette.Combinaisons.size] },
                     )
                 }
@@ -402,8 +406,9 @@ private fun Shown(title: String, melds: List<List<Int>>, rest: List<Int>) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SmallCards(cards: List<Int>, band: androidx.compose.ui.graphics.Color?, width: Dp = 40.dp) =
-    Row(horizontalArrangement = Arrangement.spacedBy((-14).dp)) {
+private fun SmallCards(cards: List<Int>, band: androidx.compose.ui.graphics.Color?, width: Dp = 38.dp) =
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         cards.forEach { CardFace(it, Modifier.width(width).height(width * 1.4f), band = band) }
     }
