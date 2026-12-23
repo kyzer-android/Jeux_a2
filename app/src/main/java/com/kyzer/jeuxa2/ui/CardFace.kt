@@ -13,7 +13,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.contentDescription
@@ -31,10 +30,9 @@ import com.kyzer.jeuxa2.ginrami.suit
 
 /**
  * Une carte. Les symboles sont dessinés, pas écrits : certains téléphones les remplacent par des emojis.
- * [band] colore le haut de la carte quand elle appartient à une combinaison.
  */
 @Composable
-fun CardFace(card: Int, modifier: Modifier = Modifier, border: Color? = null, band: Color? = null) {
+fun CardFace(card: Int, modifier: Modifier = Modifier, border: Color? = null) {
     val measurer = rememberTextMeasurer()
     val ink = if (card.suit == COEUR || card.suit == CARREAU) Palette.Rouge else Palette.Encre
     val symbol = remember(card.suit) { suitPath(card.suit) }
@@ -45,7 +43,6 @@ fun CardFace(card: Int, modifier: Modifier = Modifier, border: Color? = null, ba
         drawRoundRect(
             Brush.linearGradient(listOf(Color.White, Color.White, Color(0xFFDFD9EA)), Offset(w * .3f, 0f), Offset(w * .7f, size.height)), cornerRadius = r,
         )
-        if (band != null) clipRect(bottom = size.height * 0.07f) { drawRoundRect(band, cornerRadius = r) }
         val style = TextStyle(
             color = ink, fontFamily = Oswald, fontWeight = FontWeight.Bold,
             fontSize = (w * 0.40f).toSp(), letterSpacing = (-w * 0.012f).toSp(),

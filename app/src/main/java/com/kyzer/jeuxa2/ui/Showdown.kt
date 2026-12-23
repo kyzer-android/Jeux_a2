@@ -73,7 +73,7 @@ private class Lane(val zones: List<Zone>, val step: Float, val y: Float) {
 }
 
 /** Une carte et son trajet, de la main du joueur à sa case. */
-private class Move(val card: Int, val mine: Boolean, val from: Offset, val to: Offset, val stage: Int, val band: Color?)
+private class Move(val card: Int, val mine: Boolean, val from: Offset, val to: Offset, val stage: Int)
 
 private fun lane(melds: List<List<Int>>, extra: List<Int>, dead: Int, y: Float): Lane {
     val sizes = melds.indices.map { melds[it].size + (extra.getOrNull(it) ?: 0) } + listOfNotNull(dead.takeIf { it > 0 })
@@ -231,19 +231,19 @@ private fun plan(r: GinResult, targets: List<Int>, knocker: Lane, defender: Lane
     var oppLeft = 0
 
     // En attendant leur tour, mes cartes sont en bas de l'écran et celles de l'autre près de son avatar.
-    fun add(card: Int, mine: Boolean, to: Offset, stage: Int, band: Color?) {
+    fun add(card: Int, mine: Boolean, to: Offset, stage: Int) {
         val from = if (mine) Offset(330f + 22f * mineLeft++, 328f) else Offset(560f + 12f * oppLeft++, 4f)
-        moves += Move(card, mine, from, to, stage, band)
+        moves += Move(card, mine, from, to, stage)
     }
-    r.knockerMelds.forEachIndexed { z, m -> m.forEachIndexed { i, c -> add(c, iKnocked, knocker.place(z, i), 0, knocker.zones[z].color) } }
-    r.knockerRest.sortedBy { it.rank }.forEachIndexed { i, c -> add(c, iKnocked, knocker.place(r.knockerMelds.size, i), 1, null) }
-    r.defenderMelds.forEachIndexed { z, m -> m.forEachIndexed { i, c -> add(c, !iKnocked, defender.place(z, i), 2, defender.zones[z].color) } }
+    r.knockerMelds.forEachIndexed { z, m -> m.forEachIndexed { i, c -> add(c, iKnocked, knocker.place(z, i), 0) } }
+    r.knockerRest.sortedBy { it.rank }.forEachIndexed { i, c -> add(c, iKnocked, knocker.place(r.knockerMelds.size, i), 1) }
+    r.defenderMelds.forEachIndexed { z, m -> m.forEachIndexed { i, c -> add(c, !iKnocked, defender.place(z, i), 2) } }
     val added = IntArray(r.knockerMelds.size)
     r.laidOff.forEachIndexed { i, c ->
         val z = targets[i]
-        add(c, !iKnocked, knocker.place(z, r.knockerMelds[z].size + added[z]++), 3, Palette.Or)
+        add(c, !iKnocked, knocker.place(z, r.knockerMelds[z].size + added[z]++), 3)
     }
-    r.defenderRest.sortedBy { it.rank }.forEachIndexed { i, c -> add(c, !iKnocked, defender.place(r.defenderMelds.size, i), 4, null) }
+    r.defenderRest.sortedBy { it.rank }.forEachIndexed { i, c -> add(c, !iKnocked, defender.place(r.defenderMelds.size, i), 4) }
     return moves
 }
 
@@ -316,7 +316,7 @@ private fun MovingCard(m: Move, order: Int, go: Boolean, fast: Boolean) {
         scaleX = zoom * if (m.mine) 1f else kotlin.math.abs(1f - 2f * t).coerceAtLeast(.04f)
         scaleY = zoom
     }
-    if (hidden) CardBack(pose) else CardFace(m.card, pose, band = m.band)
+    if (hidden) CardBack(pose) else CardFace(m.card, pose)
 }
 
 @Composable

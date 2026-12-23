@@ -1,5 +1,11 @@
 package com.kyzer.jeuxa2.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -32,10 +38,15 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -68,7 +79,7 @@ object Palette {
     val Vert = Color(0xFF3FE0A8)
 
     /** Une teinte par combinaison dans la main. */
-    val Combinaisons = listOf(Color(0xFF16C093), Color(0xFF9D6BFF), Color(0xFF1FA8FF))
+    val Combinaisons = listOf(Color(0xFF1FE6FF), Color(0xFFB678FF), Color(0xFF45F5A0))
 }
 
 val Outfit = FontFamily(Font(R.font.outfit_600, FontWeight.SemiBold), Font(R.font.outfit_800, FontWeight.ExtraBold))
@@ -156,9 +167,11 @@ fun GameButton(
                 drawRoundRect(t.edge, Offset(0f, relief), face, r)
                 val y = sink.toPx()
                 drawRoundRect(Brush.verticalGradient(listOf(t.top, t.middle, t.bottom), y, y + face.height), Offset(0f, y), face, r)
+                // Liseré de lumière sur le bord, plutôt qu'un reflet rectangulaire.
+                val edge = 1.5.dp.toPx()
                 drawRoundRect(
-                    Brush.verticalGradient(listOf(Color.White.copy(alpha = if (enabled) .5f else .12f), Color.Transparent), y, y + face.height * .45f),
-                    Offset(2.dp.toPx(), y + 2.dp.toPx()), Size(face.width - 4.dp.toPx(), face.height * .4f), r,
+                    Brush.verticalGradient(listOf(Color.White.copy(alpha = if (enabled) .75f else .25f), Color.Transparent), y, y + face.height * .7f),
+                    Offset(edge, y + edge), Size(face.width - 2 * edge, face.height - 2 * edge), r, Stroke(edge),
                 )
             }
             .padding(start = padding, end = padding, top = 6.dp, bottom = 11.dp),
@@ -170,6 +183,68 @@ fun GameButton(
                 maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = if (detail == null) TextAlign.Center else TextAlign.Start,
             )
             detail?.let { Text(it, color = t.ink, style = MaterialTheme.typography.bodyMedium) }
+        }
+    }
+}
+
+/** Couleurs des grandes actions de la table. */
+enum class Glow(val light: Color, val main: Color, val deep: Color, val edge: Color) {
+    FEU(Color(0xFFFFD34D), Color(0xFFFF7A1A), Color(0xFFE0342B), Color(0xFF7A1410)),
+    EMERAUDE(Color(0xFF7CFFB2), Color(0xFF14C97C), Color(0xFF068A68), Color(0xFF034A3C)),
+    ROSE(Color(0xFFFF9AC4), Color(0xFFF23A83), Color(0xFFB5145F), Color(0xFF5E0733)),
+    AZUR(Color(0xFF8FE3FF), Color(0xFF1E9BFF), Color(0xFF1557D6), Color(0xFF0A2C78)),
+}
+
+/** Grande action de la table : halo qui respire, reflet qui passe, texte rond cerclé. */
+@Composable
+fun ActionButton(label: String, glow: Glow, modifier: Modifier = Modifier, detail: String? = null, enabled: Boolean = true, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val time = rememberInfiniteTransition(label = "action")
+    val breath by time.animateFloat(.35f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "halo")
+    val shine by time.animateFloat(-.6f, 2.6f, infiniteRepeatable(tween(2_600, easing = LinearEasing)), label = "reflet")
+    val sink = if (pressed) 4.dp else 0.dp
+    Box(
+        modifier.defaultMinSize(minHeight = 62.dp).graphicsLayer { alpha = if (enabled) 1f else .45f }
+            .clickable(source, null, enabled, role = Role.Button, onClick = onClick)
+            .drawBehind {
+                val relief = 6.dp.toPx()
+                val y = sink.toPx()
+                val face = Size(size.width, size.height - relief)
+                val r = CornerRadius(face.height / 2)
+                if (enabled) for (i in 1..5) {
+                    val g = i * 2.4.dp.toPx()
+                    drawRoundRect(glow.light.copy(alpha = .11f * breath), Offset(-g, -g), Size(size.width + 2 * g, size.height + 2 * g), CornerRadius(r.x + g))
+                }
+                drawRoundRect(glow.edge, Offset(0f, relief), face, r)
+                drawRoundRect(Brush.verticalGradient(listOf(glow.light, glow.main, glow.deep), y, y + face.height), Offset(0f, y), face, r)
+                val shape = Path().apply { addRoundRect(RoundRect(0f, y, face.width, y + face.height, r)) }
+                clipPath(shape) {
+                    // Bombé brillant sur la moitié haute, puis reflet oblique qui traverse le bouton.
+                    drawOval(
+                        Brush.verticalGradient(listOf(Color.White.copy(alpha = .62f), Color.White.copy(alpha = .06f)), y, y + face.height * .52f),
+                        Offset(face.width * .05f, y - face.height * .32f), Size(face.width * .9f, face.height * .84f),
+                    )
+                    if (enabled) {
+                        val x = face.width * shine
+                        val w = face.width * .22f
+                        drawRect(
+                            Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = .55f), Color.Transparent), Offset(x - w, y), Offset(x + w, y + face.height * .6f)),
+                            Offset(0f, y), face,
+                        )
+                    }
+                }
+                val edge = 2.dp.toPx()
+                drawRoundRect(
+                    Brush.verticalGradient(listOf(Color.White, glow.light.copy(alpha = .4f)), y, y + face.height),
+                    Offset(edge / 2, y + edge / 2), Size(face.width - edge, face.height - edge), r, Stroke(edge),
+                )
+            }.padding(bottom = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(Modifier.offset(y = sink), horizontalAlignment = Alignment.CenterHorizontally) {
+            PointsText(label, if (detail == null) 22f else 20f, outline = glow.edge)
+            detail?.let { PointsText(it, 13f, outline = glow.edge) }
         }
     }
 }
