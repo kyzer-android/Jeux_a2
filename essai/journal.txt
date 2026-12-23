@@ -1,0 +1,19 @@
+b'Performing Streamed Install\nSuccess\n'
+capture accueil
+capture salon
+capture rejoindre
+capture attente
+capture table
+capture apres-pioche
+glisser, main hote: 10
+capture carte-choisie
+capture frappe-possible
+fin HAND_OVER {"type": "knock", "winner": 0, "points": 10, "knocker": 0, "kMelds": [[6, 32, 45], [5, 44, 31]], "kRest": [39, 29, 26, 28], "kDead": 9, "dMelds": [[4, 43, 30]], "dRest": [0, 27, 21, 42, 2], "dDead": 19, "laid": [19, 18]} tours 2
+capture resultat
+capture pret
+capture main-2
+capture coupure
+capture reprise-salon
+capture reprise-table
+reprise ok, scores [10, 0]
+TOUT EST BON
