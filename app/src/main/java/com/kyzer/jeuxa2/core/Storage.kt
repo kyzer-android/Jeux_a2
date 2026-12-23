@@ -42,6 +42,11 @@ class Storage(context: Context) {
         get() = prefs.getInt("turnSeconds", 60)
         set(value) = prefs.edit().putInt("turnSeconds", value).apply()
 
+    /** Points pour gagner, 0 tant que rien n'a été choisi. */
+    var target: Int
+        get() = prefs.getInt("target", 0)
+        set(value) = prefs.edit().putInt("target", value).apply()
+
     /** Adresse du serveur : jeu en ligne et mises à jour. */
     var serverUrl: String
         get() = prefs.getString("server", null) ?: BuildConfig.SERVER

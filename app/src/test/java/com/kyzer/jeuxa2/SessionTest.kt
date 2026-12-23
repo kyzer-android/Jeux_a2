@@ -28,7 +28,7 @@ class SessionTest {
     private val guestId = Identity("G", "Bob", "renard", 1)
 
     private fun host(port: Int = 0, from: JSONObject? = null, turnMs: Long = 0) =
-        HostSession(GinRamiDef, hostId, from, turnMs, port, onState = { h = it }, onSave = { saved = it?.let { s -> JSONObject(s.toString()) } })
+        HostSession(GinRamiDef, hostId, from, turnMs, 150, port, onState = { h = it }, onSave = { saved = it?.let { s -> JSONObject(s.toString()) } })
 
     private fun guest(port: Int, id: Identity = guestId, on: (SessionState) -> Unit = { g = it }) =
         GuestSession("127.0.0.1", port, id, onState = on)
@@ -120,8 +120,11 @@ class SessionTest {
         val guest = guest(host.port)
         waitFor("debut") { h.up && g.up }
         assertEquals(200L, (g as SessionState.Playing).clock!!.totalMs)
+        // Le chrono attend la fin de la distribution.
+        assertTrue((g as SessionState.Playing).clock!!.leftMs > 4_000)
+        assertEquals(150, g.view!!.getInt("target"))
         // Personne ne touche a rien : les tours avancent quand meme, des deux cotes.
-        waitFor("tours joues") { g.view!!.getInt("stock") < 28 }
+        waitFor("tours joues", 25_000) { g.view!!.getInt("stock") < 28 }
         assertTrue(h.view!!.getJSONObject("event").optBoolean("auto") || h.view!!.getString("phase") != "OFFER")
         guest.stop()
         waitFor("coupure") { !h.up }
@@ -140,7 +143,7 @@ class SessionTest {
         Thread.sleep(1_500)
         assertEquals(turn, h.view!!.toString())
         solo.setPaused(false)
-        waitFor("reprise") { h.view!!.getInt("stock") < 29 }
+        waitFor("reprise", 25_000) { h.view!!.getInt("stock") < 29 }
         solo.stop()
     }
 
@@ -154,10 +157,11 @@ class SessionTest {
 
         // Refus.
         var answers = mutableListOf<String?>()
-        a.invite(bob, "gin-rami", 4242) { answers += it }
+        a.invite(bob, "gin-rami", 150, 4242) { answers += it }
         waitFor("invitation") { received != null }
         assertEquals("Alice", received!!.from.name)
         assertEquals(4242, received!!.port)
+        assertEquals(150, received!!.target)
         received!!.decline()
         waitFor("refus") { answers.isNotEmpty() }
         assertTrue(answers.single()!!.contains("refusé"))
@@ -166,7 +170,7 @@ class SessionTest {
         received = null
         answers = mutableListOf()
         val before = withdrawn
-        val cancel = a.invite(bob, "gin-rami", 4242) { answers += it }
+        val cancel = a.invite(bob, "gin-rami", 150, 4242) { answers += it }
         waitFor("invitation 2") { received != null }
         cancel()
         waitFor("retrait") { withdrawn > before }
@@ -175,7 +179,7 @@ class SessionTest {
 
         // Acceptation.
         received = null
-        a.invite(bob, "gin-rami", 4242) { answers += it }
+        a.invite(bob, "gin-rami", 150, 4242) { answers += it }
         waitFor("invitation 3") { received != null }
         received!!.accept()
         waitFor("accord") { answers.isNotEmpty() }

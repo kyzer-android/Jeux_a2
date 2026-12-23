@@ -18,7 +18,7 @@ enum class Phase {
 }
 
 /** Gin rami classique à deux joueurs. Voir [GinRules] pour le barème. */
-class GinGame(private val random: Random = SecureRandom()) : TwoPlayerGame {
+class GinGame(private var target: Int = GinRules.TARGET, private val random: Random = SecureRandom()) : TwoPlayerGame {
 
     private var matchId = UUID.randomUUID().toString()
     private var hands = List(2) { mutableListOf<Int>() }
@@ -53,6 +53,8 @@ class GinGame(private val random: Random = SecureRandom()) : TwoPlayerGame {
     override val finished get() = phase == Phase.MATCH_OVER
 
     override val turnKey get() = if (phase == Phase.HAND_OVER || phase == Phase.MATCH_OVER) null else "$matchId/$turnNo"
+
+    override val introMs get() = if (event.optString("t") == "deal") GinRules.DEAL_MS else 0
 
     override fun playForTimeout() {
         val p = turn
@@ -207,7 +209,7 @@ class GinGame(private val random: Random = SecureRandom()) : TwoPlayerGame {
 
     private fun endHand(r: JSONObject) {
         result = r
-        phase = if (scores.any { it >= GinRules.TARGET }) Phase.MATCH_OVER else Phase.HAND_OVER
+        phase = if (scores.any { it >= target }) Phase.MATCH_OVER else Phase.HAND_OVER
     }
 
     // ---------------------------------------------------------------- Vues et sauvegarde
@@ -217,6 +219,7 @@ class GinGame(private val random: Random = SecureRandom()) : TwoPlayerGame {
         return JSONObject()
             .put("match", matchId)
             .put("me", player)
+            .put("target", target)
             .put("hand", JSONArray(hands[player]))
             .put("oppCount", hands[1 - player].size)
             .put("top", discard.lastOrNull() ?: -1)
@@ -237,6 +240,7 @@ class GinGame(private val random: Random = SecureRandom()) : TwoPlayerGame {
 
     override fun save(): JSONObject = JSONObject()
         .put("match", matchId)
+        .put("target", target)
         .put("hands", JSONArray(hands.map { JSONArray(it) }))
         .put("stock", JSONArray(stock))
         .put("discard", JSONArray(discard))
@@ -257,6 +261,7 @@ class GinGame(private val random: Random = SecureRandom()) : TwoPlayerGame {
     companion object {
         fun restore(j: JSONObject) = GinGame().apply {
             matchId = j.getString("match")
+            target = j.optInt("target", GinRules.TARGET)
             hands = j.getJSONArray("hands").let { a -> List(2) { a.getJSONArray(it).ints().toMutableList() } }
             stock = j.getJSONArray("stock").ints().toMutableList()
             discard = j.getJSONArray("discard").ints().toMutableList()

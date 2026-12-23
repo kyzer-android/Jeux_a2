@@ -1,7 +1,6 @@
 package com.kyzer.jeuxa2.ui
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
@@ -73,7 +72,6 @@ import com.kyzer.jeuxa2.AppViewModel
 import com.kyzer.jeuxa2.core.Clock
 import com.kyzer.jeuxa2.core.Sfx
 import com.kyzer.jeuxa2.ginrami.GinRamiDef
-import com.kyzer.jeuxa2.ginrami.GinResult
 import com.kyzer.jeuxa2.ginrami.GinRules
 import com.kyzer.jeuxa2.ginrami.GinView
 import com.kyzer.jeuxa2.ginrami.Melds
@@ -102,7 +100,7 @@ private fun slot(i: Int, n: Int): Pair<Offset, Float> {
     return Offset(430f + o * 47f - HAND_W / 2, 264f + o * o * .75f) to o * 1.7f
 }
 
-private val Embossed = TextStyle(
+internal val Embossed = TextStyle(
     fontFamily = Outfit, fontWeight = FontWeight.ExtraBold, color = Color.White, shadow = Shadow(Color(0xCC04163A), Offset(0f, 3f), 8f),
 )
 
@@ -118,15 +116,15 @@ fun GinTable(v: GinView, s: SessionState.Playing, vm: AppViewModel, onLeave: () 
     LaunchedEffect(over) {
         if (over && !showResult) {
             if (v.result?.type != "void") fx.play(Sfx.KNOCK)
-            delay(1_100)
-            v.result?.let { if (it.winner == v.me) fx.play(Sfx.WIN) else if (it.winner >= 0) fx.play(Sfx.LOSE) }
+            delay(900)
         }
         showResult = over
     }
     LaunchedEffect(v.handNo, v.stock, v.eventType, v.eventWho, v.eventCard) {
-        if (v.eventType in listOf("take", "stock", "discard", "deal")) fx.play(Sfx.CARD)
+        if (v.eventType in listOf("take", "stock", "discard")) fx.play(Sfx.CARD)
     }
-    val playing = v.myTurn && !over
+    val deal = rememberDeal(v, fx)
+    val playing = v.myTurn && !over && deal.done
     LaunchedEffect(playing) {
         if (playing) {
             fx.play(Sfx.MY_TURN)
@@ -135,13 +133,13 @@ fun GinTable(v: GinView, s: SessionState.Playing, vm: AppViewModel, onLeave: () 
     }
 
     if (showResult && v.result != null) {
-        ResultScreen(v, v.result, s, onReady = { vm.act("ready") }, onLeave = onLeave)
+        Showdown(v, v.result, s, fx, myAvatar, onReady = { vm.act("ready") }, onLeave = onLeave)
         return
     }
     Stage {
-        TableTop(v, s, vm)
-        PlayerPlate(s.opponent, s.opponentAvatar, v.scores[1 - v.me], active = !v.myTurn, Modifier.offset(350.dp, 4.dp), wide = true)
-        PlayerPlate("Toi", myAvatar, v.scores[v.me], active = v.myTurn, Modifier.offset(14.dp, 286.dp), wide = false)
+        TableTop(v, s, vm, deal)
+        PlayerPlate(s.opponent, s.opponentAvatar, v.scores[1 - v.me], v.target, active = deal.done && !v.myTurn, Modifier.offset(350.dp, 4.dp), wide = true)
+        PlayerPlate("Toi", myAvatar, v.scores[v.me], v.target, active = deal.done && v.myTurn, Modifier.offset(14.dp, 284.dp), wide = false)
 
         GameButton("Menu", Modifier.offset(14.dp, 12.dp), Tone.BLEU, minHeight = 44.dp, fontSize = 15.sp, padding = 14.dp) { menu = true }
         if (!s.connected) {
@@ -152,6 +150,8 @@ fun GinTable(v: GinView, s: SessionState.Playing, vm: AppViewModel, onLeave: () 
                 textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium,
             )
         }
+        // Toucher l'écran accélère la distribution.
+        if (!deal.done) Box(Modifier.fillMaxSize().zIndex(40f).pointerInput(deal) { detectTapGestures { deal.fast = true } })
         if (menu) TableMenu(vm, onClose = { menu = false }, onLeave = { menu = false; onLeave() })
     }
 }
@@ -159,9 +159,11 @@ fun GinTable(v: GinView, s: SessionState.Playing, vm: AppViewModel, onLeave: () 
 // ---------------------------------------------------------------- Tapis, piles et main
 
 @Composable
-private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewModel) {
+private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewModel, deal: Deal) {
     // Ordre choisi par le joueur. Purement local : l'autre n'en sait rien.
-    var order by remember(v.match, v.handNo) { mutableStateOf(sortByMelds(v.hand)) }
+    var order by remember(deal) { mutableStateOf(if (deal.done) sortByMelds(v.hand) else v.hand) }
+    // Les cartes arrivent dans l'ordre de la distribution, puis la main se range.
+    LaunchedEffect(deal.done) { if (deal.done && deal.animated) order = sortByMelds(v.hand) }
     var bySuit by remember { mutableStateOf(false) }
     var selected by remember(v.handNo) { mutableStateOf<Int?>(null) }
     val hand = remember(order, v.hand) { reconcile(order, v.hand) }
@@ -172,32 +174,31 @@ private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewMo
     /** Dernière position connue de chaque carte de ma main : point de départ quand je la rejette. */
     val positions = remember { mutableMapOf<Int, Offset>() }
 
-    OpponentHand(v.oppCount)
-    Piles(v, positions, onStock = { vm.act("stock") }, onDiscard = { vm.act("take") })
+    OpponentHand(v.oppCount, deal)
+    Piles(v, deal, positions, onStock = { vm.act("stock") }, onDiscard = { vm.act("take") })
     OpponentFlight(v)
 
     // À gauche, le chrono et la consigne ; à droite, les points morts.
     Column(Modifier.offset(118.dp, 118.dp).width(210.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        s.clock?.let { Dial(it, v, mine = v.myTurn, onTick = { vm.effects.play(Sfx.TICK) }) }
-        Text(prompt(v, s.opponent), style = Embossed.copy(fontSize = 18.sp, lineHeight = 22.sp), textAlign = TextAlign.Center)
-        lastMove(v, s.opponent)?.let {
+        s.clock?.let { Dial(it, v, mine = v.myTurn, visible = deal.done, onTick = { vm.effects.play(Sfx.TICK) }) }
+        Text(if (deal.done) prompt(v, s.opponent) else "Distribution…", style = Embossed.copy(fontSize = 18.sp, lineHeight = 22.sp), textAlign = TextAlign.Center)
+        lastMove(v, s.opponent)?.takeIf { deal.done }?.let {
             Text(it, style = Embossed.copy(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold), textAlign = TextAlign.Center)
         }
     }
-    Column(Modifier.offset(540.dp, 128.dp).width(170.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Points morts", style = Embossed.copy(fontSize = 15.sp))
-        Text(
-            "${best.deadwood}",
-            style = Embossed.copy(fontSize = 44.sp, lineHeight = 48.sp, color = if (best.deadwood <= GinRules.KNOCK_MAX) Color(0xFF8CFFD6) else Color.White),
-        )
+    if (deal.done) {
+        Column(Modifier.offset(540.dp, 124.dp).width(170.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Points morts", style = Embossed.copy(fontSize = 15.sp))
+            PointsText("${best.deadwood}", 44f, color = if (best.deadwood <= GinRules.KNOCK_MAX) Color(0xFF8CFFD6) else Color.White)
+        }
     }
 
     val throwCard: (Int) -> Unit = { c -> selected = null; vm.act("discard", c) }
     hand.forEachIndexed { i, card ->
-        key(v.match, v.handNo, card) {
+        if (deal.reached(v, i, mine = true)) key(v.match, v.handNo, card) {
             HandCard(
-                card, i, hand.size, band = groups[card], selected = card == picked, fresh = card == v.drawn,
-                from = if (card == v.taken) DISCARD else STOCK, delayMs = if (v.eventType == "deal") i * 60L else 0L,
+                card, i, hand.size, band = groups[card].takeIf { deal.done }, selected = card == picked, fresh = card == v.drawn,
+                from = if (card == v.taken) DISCARD else STOCK, served = !deal.done,
                 positions = positions,
                 onTap = { selected = if (selected == card) null else card },
                 onMove = { to -> order = (hand - card).toMutableList().apply { add(to.coerceIn(0, size), card) } },
@@ -216,7 +217,7 @@ private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewMo
 
     Column(Modifier.align(Alignment.TopEnd).offset((-12).dp, 262.dp).width(100.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val w = Modifier.fillMaxWidth()
-        when {
+        if (deal.done) when {
             v.canPass -> {
                 GameButton("Prendre", w, minHeight = 56.dp, fontSize = 16.sp, padding = 4.dp) { vm.act("take") }
                 GameButton("Passer", w, Tone.ROUGE, minHeight = 52.dp, fontSize = 16.sp, padding = 4.dp) { vm.act("pass") }
@@ -241,51 +242,69 @@ private fun Modifier.onFelt(rotation: Float = 0f) = graphicsLayer {
 }
 
 @Composable
-private fun Piles(v: GinView, positions: Map<Int, Offset>, onStock: () -> Unit, onDiscard: () -> Unit) {
+private fun Piles(v: GinView, deal: Deal, positions: Map<Int, Offset>, onStock: () -> Unit, onDiscard: () -> Unit) {
     val glow = rememberInfiniteTransition(label = "halo").animateFloat(.35f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "halo")
     val halo = Palette.Or.copy(alpha = glow.value)
     val size = Modifier.size(PILE_W.dp, PILE_H.dp)
 
     // Talon : la tranche diminue avec le nombre de cartes.
     Box(
-        Modifier.offset(STOCK.x.dp, STOCK.y.dp).clickable(enabled = v.canDraw, onClickLabel = "Piocher", onClick = onStock)
+        Modifier.offset(STOCK.x.dp, STOCK.y.dp).clickable(enabled = v.canDraw && deal.done, onClickLabel = "Piocher", onClick = onStock)
             .semantics { contentDescription = "Talon, ${v.stock} cartes" },
         contentAlignment = Alignment.Center,
     ) {
-        val layers = 1 + v.stock / 6
+        val left = v.stock + deal.pending
+        val layers = 1 + left / 6
         for (i in layers downTo 1) CardBack(size.offset(y = (i * 1.6f).dp).onFelt())
         CardBack(size.onFelt(), border = if (v.canDraw) halo else null)
-        Text("${v.stock}", style = Embossed.copy(fontSize = 25.sp))
+        PointsText("$left", 24f)
     }
 
-    Box(Modifier.offset(DISCARD.x.dp, DISCARD.y.dp).clickable(enabled = v.canTake, onClickLabel = "Prendre la défausse", onClick = onDiscard)) {
+    Box(Modifier.offset(DISCARD.x.dp, DISCARD.y.dp).clickable(enabled = v.canTake && deal.done, onClickLabel = "Prendre la défausse", onClick = onDiscard)) {
         v.under?.let { CardFace(it, size.onFelt(-6f)) } ?: Spacer(size)
-        v.top?.let { top ->
+        v.top?.takeIf { deal.turned }?.let { top ->
             key(v.handNo, top) {
                 val thrown = v.eventType == "discard" && v.eventCard == top
-                val from = if (!thrown) DISCARD else if (v.eventWho == v.me) positions[top] ?: DISCARD else OPPONENT
-                val move = remember { Animatable(if (thrown) 1f else 0f) }
-                LaunchedEffect(Unit) { move.animateTo(0f, tween(330)) }
-                CardFace(
-                    top,
-                    size.graphicsLayer {
+                // Première carte de la manche : elle vient du talon et se retourne.
+                val turned = v.eventType == "deal" && deal.animated
+                val from = if (turned) STOCK else if (!thrown) DISCARD else if (v.eventWho == v.me) positions[top] ?: DISCARD else OPPONENT
+                val move = remember { Animatable(if (thrown || turned) 1f else 0f) }
+                LaunchedEffect(Unit) { move.animateTo(0f, tween(if (turned) 420 else 330)) }
+                val hidden = turned && move.value > .5f
+                val pose = size.graphicsLayer {
                         translationX = (from.x - DISCARD.x) * move.value * density
                         translationY = (from.y - DISCARD.y) * move.value * density
                         val zoom = 1f + move.value * .15f
                         scaleX = zoom
                         scaleY = zoom
-                    }.onFelt(3f + move.value * 25f),
-                    border = if (v.canTake) halo else null,
-                )
+                        if (turned) rotationY = if (hidden) (1f - move.value) * 180f else move.value * -180f
+                        cameraDistance = 16f * density
+                    }.onFelt(3f + move.value * 25f)
+                if (hidden) CardBack(pose) else CardFace(top, pose, border = if (v.canTake && deal.done) halo else null)
             }
         }
     }
 }
 
 @Composable
-private fun OpponentHand(count: Int) = repeat(count) { i ->
-    val o = i - (count - 1) / 2f
-    CardBack(Modifier.offset((405f + o * 14f).dp, (68f - abs(o) * 1.1f).dp).size(34.dp, 48.dp).graphicsLayer { rotationZ = -o * 2.4f })
+private fun OpponentHand(count: Int, deal: Deal) = repeat(count) { i ->
+    if (deal.reached(i)) key(deal, i) {
+        val o = i - (count - 1) / 2f
+        val x = 405f + o * 14f
+        val y = 68f - abs(o) * 1.1f
+        // 1 = sur le talon, 0 = dans sa main.
+        val move = remember { Animatable(if (deal.done) 0f else 1f) }
+        LaunchedEffect(Unit) { move.animateTo(0f, tween(380)) }
+        CardBack(
+            Modifier.offset(x.dp, y.dp).size(34.dp, 48.dp).graphicsLayer {
+                translationX = (STOCK.x + PILE_W / 2 - 17f - x) * move.value * density
+                translationY = (STOCK.y + PILE_H / 2 - 24f - y) * move.value * density
+                scaleX = 1f + move.value
+                scaleY = 1f + move.value
+                rotationZ = -o * 2.4f * (1f - move.value)
+            }
+        )
+    }
 }
 
 /** Carte que l'adversaire vient de prendre : elle vole vers sa main (face visible si elle vient de la défausse). */
@@ -320,7 +339,8 @@ private fun HandCard(
     selected: Boolean,
     fresh: Boolean,
     from: Offset,
-    delayMs: Long,
+    /** La carte est en train d'être distribuée : trajet plus lent et plus régulier. */
+    served: Boolean,
     positions: MutableMap<Int, Offset>,
     onTap: () -> Unit,
     onMove: (Int) -> Unit,
@@ -337,8 +357,12 @@ private fun HandCard(
 
     LaunchedEffect(target) {
         if (!dealt) {
-            delay(delayMs)
             dealt = true
+            if (served) {
+                launch { delay(140); flip.animateTo(0f, tween(260)) }
+                position.animateTo(target, tween(400))
+                return@LaunchedEffect
+            }
             launch { flip.animateTo(0f, tween(360)) }
         }
         position.animateTo(target, spring(dampingRatio = .82f, stiffness = Spring.StiffnessMediumLow))
@@ -432,7 +456,7 @@ private fun lastMove(v: GinView, opponent: String): String? {
 
 /** Chronomètre cerclé de laiton. L'arc se vide, puis vire au rouge sur la fin. */
 @Composable
-private fun Dial(clock: Clock, turn: Any, mine: Boolean, onTick: () -> Unit) {
+private fun Dial(clock: Clock, turn: Any, mine: Boolean, visible: Boolean, onTick: () -> Unit) {
     var left by remember(clock, turn) { mutableFloatStateOf(clock.leftMs.toFloat()) }
     LaunchedEffect(clock, turn) {
         val start = System.nanoTime()
@@ -447,8 +471,10 @@ private fun Dial(clock: Clock, turn: Any, mine: Boolean, onTick: () -> Unit) {
             }
         }
     }
-    val part = left / clock.totalMs
-    val seconds = ceil(left / 1000).toInt()
+    // Pendant la distribution, il reste plus que le temps d'un tour : le cadran reste plein.
+    val part = (left / clock.totalMs).coerceAtMost(1f)
+    val seconds = ceil(part * clock.totalMs / 1000).toInt()
+    if (!visible) return Spacer(Modifier.size(70.dp))
     val color = if (part > .5f) Palette.Vert else if (part > .22f) Palette.Or else Color(0xFFFF5A4D)
     Box(Modifier.size(70.dp).semantics { contentDescription = "Temps restant : $seconds secondes" }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
@@ -471,25 +497,42 @@ private fun Dial(clock: Clock, turn: Any, mine: Boolean, onTick: () -> Unit) {
     }
 }
 
+/** Joueur : avatar, prénom, points sur le total à atteindre, et barre de progression. */
 @Composable
-private fun PlayerPlate(name: String, avatar: String, score: Int, active: Boolean, modifier: Modifier, wide: Boolean) {
-    val shape = RoundedCornerShape(22.dp)
+fun PlayerPlate(name: String, avatar: String, score: Int, target: Int, active: Boolean, modifier: Modifier, wide: Boolean) {
+    val shape = RoundedCornerShape(20.dp)
     val plate = Modifier.clip(shape).background(Brush.verticalGradient(listOf(Color(0xFF2A5E8E), Color(0xFF0C2A47))))
         .border(if (active) 2.5.dp else 1.dp, if (active) Palette.Or else Color(0x55FFFFFF), shape)
-    val points = @Composable { Text("$score pts", color = Palette.OrClair, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, lineHeight = 18.sp) }
-    val label = @Composable { Text(name, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    val content = @Composable {
+        Text(name, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(
+            Modifier.semantics(mergeDescendants = true) { contentDescription = "$name : $score points sur $target" },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            PointsText("$score", 17f)
+            Text("/ $target", fontSize = 12.sp, lineHeight = 14.sp, color = Palette.OrClair)
+        }
+        val part = (score / target.toFloat()).coerceIn(0f, 1f)
+        Canvas(Modifier.fillMaxWidth().padding(top = 2.dp).height(7.dp)) {
+            val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
+            drawRoundRect(Color(0x80041426), cornerRadius = r)
+            if (part > 0f) drawRoundRect(
+                Brush.horizontalGradient(listOf(Color(0xFFFFB52E), Color(0xFFFFE08A))), size = Size(maxOf(size.width * part, size.height), size.height), cornerRadius = r,
+            )
+        }
+    }
     if (wide) {
         Box(modifier) {
-            Column(Modifier.offset(38.dp, 10.dp).then(plate).width(126.dp).padding(start = 30.dp, end = 12.dp, top = 4.dp, bottom = 5.dp)) { points(); label() }
+            Column(Modifier.offset(38.dp, 3.dp).then(plate).width(142.dp).padding(start = 32.dp, end = 14.dp, top = 5.dp, bottom = 7.dp)) { content() }
             AvatarImage(avatar, 62.dp, active = active)
         }
     } else {
         Box(modifier.width(112.dp)) {
             Column(
-                Modifier.offset(y = 54.dp).then(plate).fillMaxWidth().padding(top = 6.dp, bottom = 5.dp, start = 8.dp, end = 8.dp),
+                Modifier.offset(y = 44.dp).then(plate).fillMaxWidth().padding(top = 9.dp, bottom = 7.dp, start = 12.dp, end = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-            ) { points(); label() }
-            AvatarImage(avatar, 62.dp, Modifier.align(Alignment.TopCenter), active = active)
+            ) { content() }
+            AvatarImage(avatar, 54.dp, Modifier.align(Alignment.TopCenter), active = active)
         }
     }
 }
@@ -515,119 +558,5 @@ private fun BoxScope.TableMenu(vm: AppViewModel, onClose: () -> Unit, onLeave: (
             Text("Règles", style = MaterialTheme.typography.titleLarge)
             Rules(GinRamiDef)
         }
-    }
-}
-
-// ---------------------------------------------------------------- Fin de manche
-
-private val Night = Brush.radialGradient(listOf(Color(0xCC1E66C8), Color(0xE60D3A7C), Color(0xF2081F45)))
-
-@Composable
-private fun ResultScreen(v: GinView, r: GinResult, s: SessionState.Playing, onReady: () -> Unit, onLeave: () -> Unit) {
-    val won = r.winner == v.me
-    val matchOver = v.phase == Phase.MATCH_OVER
-    val waiting = v.me in v.ready
-    val turn by rememberInfiniteTransition(label = "rayons").animateFloat(0f, 24f, infiniteRepeatable(tween(6_000, easing = LinearEasing)), label = "rayons")
-    Stage(veil = Night) {
-        if (won) {
-            Canvas(Modifier.offset(28.dp, 45.dp).size(300.dp)) {
-                for (i in 0 until 15) drawArc(
-                    Brush.radialGradient(listOf(Color(0x66FFD682), Color.Transparent)), i * 24f + turn, 10f, true,
-                    Offset(-size.width * .35f, -size.height * .35f), size * 1.7f,
-                )
-            }
-        }
-        Column(
-            Modifier.offset(20.dp).width(310.dp).height(STAGE_H.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                when {
-                    matchOver -> if (won) "Tu gagnes la partie !" else "${s.opponent} gagne la partie"
-                    r.type == "void" -> "Main nulle"
-                    r.type == "gin" -> if (won) "Gin !" else "Gin de ${s.opponent}"
-                    r.type == "undercut" -> if (won) "Beau contre !" else "Contré !"
-                    else -> if (won) "Bien frappé !" else "${s.opponent} frappe"
-                },
-                style = Embossed.copy(fontSize = 29.sp, lineHeight = 34.sp), textAlign = TextAlign.Center,
-            )
-            if (r.winner >= 0) {
-                Text("+${r.points}", style = Embossed.copy(fontSize = 78.sp, lineHeight = 80.sp, color = if (won) Palette.Or else Color(0xFFFF9C8A)))
-            }
-            Text(
-                when (r.type) {
-                    "void" -> "Le talon est épuisé, personne ne marque."
-                    "gin" -> "${r.defenderDead} points morts et ${GinRules.GIN_BONUS} de bonus"
-                    "undercut" -> "${r.knockerDead - r.defenderDead} d'écart et ${GinRules.UNDERCUT_BONUS} de bonus"
-                    else -> "${r.defenderDead} points morts contre ${r.knockerDead}"
-                },
-                fontSize = 15.sp, textAlign = TextAlign.Center,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ScoreBox("Toi", v.scores[v.me], won)
-                ScoreBox(s.opponent, v.scores[1 - v.me], r.winner == 1 - v.me)
-            }
-            if (!s.connected) Text("Connexion perdue avec ${s.opponent}…", color = Palette.Alerte, fontSize = 13.sp)
-        }
-
-        Column(
-            Modifier.offset(346.dp, 18.dp).size(482.dp, 354.dp).clip(RoundedCornerShape(24.dp)).background(Palette.Panneau)
-                .border(1.dp, Palette.Bord, RoundedCornerShape(24.dp)).padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (r.knocker >= 0) {
-                val mine = r.knocker == v.me
-                val knocker = @Composable { Shown(if (mine) "Ta main" else "Main de ${s.opponent}", r.knockerDead, r.knockerMelds, emptyList(), r.knockerRest) }
-                val defender = @Composable { Shown(if (mine) "Main de ${s.opponent}" else "Ta main", r.defenderDead, r.defenderMelds, r.laidOff, r.defenderRest) }
-                if (mine) { knocker(); defender() } else { defender(); knocker() }
-            }
-            Spacer(Modifier.weight(1f))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                GameButton("Quitter", Modifier.weight(1f), Tone.BLEU, onClick = onLeave)
-                GameButton(
-                    if (waiting) "En attente de ${s.opponent}…" else if (matchOver) "Revanche" else "Main suivante",
-                    Modifier.weight(2f), enabled = !waiting, onClick = onReady,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ScoreBox(name: String, score: Int, highlight: Boolean) = Column(
-    Modifier.width(126.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xCC0C2A47))
-        .border(if (highlight) 2.dp else 1.dp, if (highlight) Palette.Or else Palette.Bord, RoundedCornerShape(16.dp)).padding(6.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-) {
-    Text(name, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Text("$score", fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold, color = Palette.OrClair)
-}
-
-/** Une main dévoilée : combinaisons, cartes ajoutées chez l'autre, puis points morts. */
-@Composable
-private fun Shown(title: String, dead: Int, melds: List<List<Int>>, laidOff: List<Int>, rest: List<Int>) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(title, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
-        Text("$dead ${if (dead > 1) "points morts" else "point mort"}", fontSize = 15.sp, color = Palette.OrClair)
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-        melds.forEachIndexed { i, m ->
-            val color = Palette.Combinaisons[i % Palette.Combinaisons.size]
-            Group(if (m[0].rank == m[1].rank) (if (m.size == 4) "Carré" else "Brelan") else "Suite", m, color)
-        }
-        if (laidOff.isNotEmpty()) Group("Ajout", laidOff, Palette.Or)
-        if (rest.isNotEmpty()) Group("Points morts", rest.sortedBy { it.rank }, null)
-    }
-}
-
-@Composable
-private fun Group(label: String, cards: List<Int>, color: Color?) {
-    val w = 43f
-    val step = 32f
-    Column(Modifier.width((w + step * (cards.size - 1)).dp)) {
-        Box(Modifier.fillMaxWidth().height(61.dp)) {
-            cards.forEachIndexed { i, c -> CardFace(c, Modifier.offset((i * step).dp).size(w.dp, 61.dp), band = color) }
-        }
-        Text(label, fontSize = 12.sp, lineHeight = 16.sp, color = color ?: Palette.Discret, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
     }
 }

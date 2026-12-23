@@ -10,7 +10,7 @@ import java.net.Socket
 data class LanPlayer(val peer: Peer, val host: String, val port: Int)
 
 /** Une invitation reçue. Répondre une seule fois. */
-class LanInvitation(val from: Peer, val game: String, val host: String, val port: Int, private val connection: LineConnection) {
+class LanInvitation(val from: Peer, val game: String, val target: Int, val host: String, val port: Int, private val connection: LineConnection) {
     fun accept() = connection.sendAndClose(JSONObject().put("t", "accept"))
     fun decline(why: String = "") = connection.sendAndClose(JSONObject().put("t", "decline").put("why", why))
 }
@@ -75,7 +75,7 @@ class LanNode(
             c.close()
             return null
         }
-        val invitation = LanInvitation(from, m.optString("game"), host, port, c)
+        val invitation = LanInvitation(from, m.optString("game"), m.optInt("target"), host, port, c)
         if (m.optInt("v") != me().version) {
             invitation.decline("Vos deux téléphones n'ont pas la même version de l'app. Mettez-les à jour, puis réessayez.")
             return null
@@ -88,7 +88,7 @@ class LanNode(
      * Invite [to] à rejoindre la partie ouverte sur [gamePort]. [onAnswer] reçoit null si c'est oui, sinon l'explication.
      * Fermer la connexion renvoyée annule l'invitation.
      */
-    fun invite(to: LanPlayer, game: String, gamePort: Int, onAnswer: (String?) -> Unit): () -> Unit {
+    fun invite(to: LanPlayer, game: String, target: Int, gamePort: Int, onAnswer: (String?) -> Unit): () -> Unit {
         var connection: LineConnection? = null
         var answered = false
         var cancelled = false
@@ -115,7 +115,7 @@ class LanNode(
                 )
                 synchronized(lock) { connection = c }
                 c.start()
-                c.send(me().into(JSONObject().put("t", "invite").put("game", game).put("port", gamePort)))
+                c.send(me().into(JSONObject().put("t", "invite").put("game", game).put("target", target).put("port", gamePort)))
                 if (cancelled) c.close()
             } catch (_: IOException) {
                 answer("${to.peer.name} n'est plus joignable.")

@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -72,6 +73,8 @@ object Palette {
 
 val Outfit = FontFamily(Font(R.font.outfit_600, FontWeight.SemiBold), Font(R.font.outfit_800, FontWeight.ExtraBold))
 val Oswald = FontFamily(Font(R.font.oswald_700, FontWeight.Bold))
+
+val Rond = FontFamily(Font(R.font.fredoka_700, FontWeight.Bold))
 
 private fun text(size: Int, line: Int, bold: Boolean = false) = TextStyle(
     fontFamily = Outfit, fontWeight = if (bold) FontWeight.ExtraBold else FontWeight.SemiBold, fontSize = size.sp, lineHeight = line.sp,
@@ -188,3 +191,17 @@ fun AvatarImage(id: String, size: Dp, modifier: Modifier = Modifier, active: Boo
         .shadow(if (active) 14.dp else 6.dp, CircleShape, ambientColor = if (active) Palette.Or else Color.Black, spotColor = if (active) Palette.Or else Color.Black)
         .border(size * .055f, Laiton, CircleShape).padding(size * .045f).clip(CircleShape),
 )
+
+/** Nombre de points : chiffres ronds et blancs, cerclés de bleu nuit, avec un relief. */
+@Composable
+fun PointsText(text: String, size: Float, modifier: Modifier = Modifier, color: Color = Color.White, outline: Color = Color(0xFF0A2C5C)) {
+    val base = TextStyle(fontFamily = Rond, fontWeight = FontWeight.Bold, fontSize = size.sp, lineHeight = (size * 1.1f).sp)
+    val ring = with(LocalDensity.current) { (size * .20f).sp.toPx() }
+    val stroke = androidx.compose.ui.graphics.drawscope.Stroke(ring, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+    Box(modifier, contentAlignment = Alignment.Center) {
+        // Le même texte trois fois : le relief, le cerclage, puis le chiffre.
+        Text(text, Modifier.offset(y = (size * .07f).dp).clearAndSetSemantics { }, style = base.copy(color = Color(0xFF051B3B), drawStyle = stroke), maxLines = 1, softWrap = false)
+        Text(text, Modifier.clearAndSetSemantics { }, style = base.copy(color = outline, drawStyle = stroke), maxLines = 1, softWrap = false)
+        Text(text, style = base.copy(color = color), maxLines = 1, softWrap = false)
+    }
+}
