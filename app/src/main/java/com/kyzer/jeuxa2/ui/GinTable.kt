@@ -70,7 +70,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -145,6 +144,9 @@ fun GinTable(v: GinView, s: SessionState.Playing, vm: AppViewModel, onLeave: () 
         if (v.eventType in listOf("take", "stock", "discard")) fx.play(Sfx.CARD)
     }
     val deal = rememberDeal(v, fx)
+    // Mon coup est parti : le chrono s'arrête sans attendre la réponse de l'autre téléphone (ou 2 s, s'il ne vient rien).
+    var sent by remember(s) { mutableStateOf(false) }
+    LaunchedEffect(sent) { if (sent) { delay(2_000); sent = false } }
     // Ordre choisi par le joueur. Purement local : l'autre n'en sait rien.
     val order = remember(deal) { mutableStateOf(if (deal.done) sortByMelds(v.hand) else v.hand) }
     val playing = v.myTurn && !over && deal.done
@@ -160,7 +162,7 @@ fun GinTable(v: GinView, s: SessionState.Playing, vm: AppViewModel, onLeave: () 
         return
     }
     Stage {
-        TableTop(v, s, vm, deal, order)
+        TableTop(v, s, vm, deal, order, frozen = sent, onEndTurn = { sent = true })
         if (over && v.result != null && v.result.type != "void") KnockBanner(v, v.result, s.opponent)
         PlayerPlate(s.opponent, s.opponentAvatar, v.scoreBefore(1 - v.me), v.target, active = deal.done && !v.myTurn, Modifier.offset(350.dp, 4.dp), wide = true)
         PlayerPlate("Toi", myAvatar, v.scoreBefore(v.me), v.target, active = deal.done && v.myTurn, Modifier.offset(14.dp, 284.dp), wide = false)
@@ -210,8 +212,12 @@ private class Held(val card: Int?, val pile: Boolean, start: Offset) {
 }
 
 @Composable
-private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewModel, deal: Deal, arranged: MutableState<List<Int>>) {
+private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewModel, deal: Deal, arranged: MutableState<List<Int>>, frozen: Boolean, onEndTurn: () -> Unit) {
     var order by arranged
+    fun endTurn(type: String, card: Int = -1) {
+        onEndTurn()
+        vm.act(type, card)
+    }
     // Les cartes arrivent dans l'ordre de la distribution, puis la main se range.
     LaunchedEffect(deal.done) { if (deal.done && deal.animated) order = sortByMelds(v.hand) }
     var bySuit by remember { mutableStateOf(false) }
@@ -250,7 +256,7 @@ private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewMo
 
     // À gauche, le chrono et la consigne ; à droite, les points morts.
     Column(Modifier.offset(118.dp, 118.dp).width(210.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        s.clock?.let { Dial(it, v, mine = v.myTurn, visible = deal.done, onTick = { vm.effects.play(Sfx.TICK) }) }
+        s.clock?.let { Dial(it, v, mine = v.myTurn, visible = deal.done, frozen = frozen, onTick = { vm.effects.play(Sfx.TICK) }) }
         Text(if (deal.done) prompt(v, s.opponent) else "Distribution…", style = Embossed.copy(fontSize = 18.sp, lineHeight = 22.sp), textAlign = TextAlign.Center)
         lastMove(v, s.opponent)?.takeIf { deal.done }?.let {
             Text(it, style = Embossed.copy(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold), textAlign = TextAlign.Center)
@@ -299,7 +305,7 @@ private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewMo
                 poses[card]?.at?.snapTo(at)
                 held = null
             }
-            vm.act("discard", card)
+            endTurn("discard", card)
         },
         onDrop = { card, at, place ->
             scope.launch {
@@ -324,7 +330,7 @@ private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewMo
         if (deal.done) when {
             v.canPass -> {
                 ActionButton("Prendre", Glow.EMERAUDE, w) { vm.act("take") }
-                ActionButton("Passer", Glow.AZUR, w) { vm.act("pass") }
+                ActionButton("Passer", Glow.AZUR, w) { endTurn("pass") }
             }
             v.canDiscard -> {
                 // Sans choix du joueur, ou si sa carte ne permet pas de frapper : la plus grosse carte morte.
@@ -334,13 +340,13 @@ private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewMo
                     ActionButton(if (dead == 0) "Gin !" else "Frapper", Glow.FEU, w, if (dead == 0) null else "à $dead ${if (dead > 1) "points" else "point"}") {
                         selected = null
                         launchFromHand(chosen)
-                        vm.act("knock", chosen)
+                        endTurn("knock", chosen)
                     }
                 }
                 if (picked != null) ActionButton("Rejeter", Glow.ROSE, w) {
                     launchFromHand(picked)
                     selected = null
-                    vm.act("discard", picked)
+                    endTurn("discard", picked)
                 }
             }
         }
@@ -370,12 +376,13 @@ private fun HandGestures(
     val drawTo by rememberUpdatedState(onDrawTo)
     val throwAway by rememberUpdatedState(onThrow)
     val drop by rememberUpdatedState(onDrop)
-    val unit = LocalDensity.current.density
-
     Box(
         Modifier.fillMaxSize().zIndex(35f).pointerInput(Unit) {
             awaitEachGesture {
                 val down = awaitFirstDown()
+                // L'échelle se lit à chaque geste. Retenue au démarrage, elle serait celle de l'écran encore vertical
+                // d'une partie reprise, et plus aucune carte ne répondrait après la rotation.
+                val unit = density
                 val p = down.position / unit
                 val index = cardAt(p, cards.size)
                 val stock = p.x < (STOCK.x + PILE_W + DISCARD.x) / 2
@@ -700,14 +707,13 @@ private fun lastMove(v: GinView, opponent: String): String? {
 
 /** Chronomètre cerclé de laiton. L'arc se vide, puis vire au rouge sur la fin. */
 @Composable
-private fun Dial(clock: Clock, turn: Any, mine: Boolean, visible: Boolean, onTick: () -> Unit) {
-    var left by remember(clock, turn) { mutableFloatStateOf(clock.leftMs.toFloat()) }
-    LaunchedEffect(clock, turn) {
-        val start = System.nanoTime()
+private fun Dial(clock: Clock, turn: Any, mine: Boolean, visible: Boolean, frozen: Boolean, onTick: () -> Unit) {
+    var left by remember(clock, turn) { mutableFloatStateOf(clock.remaining().toFloat()) }
+    LaunchedEffect(clock, turn, frozen) {
         var lastTick = Int.MAX_VALUE
-        while (clock.running && left > 0f) {
+        while (clock.running && !frozen && left > 0f) {
             delay(60)
-            left = (clock.leftMs - (System.nanoTime() - start) / 1_000_000f).coerceAtLeast(0f)
+            left = clock.remaining().toFloat()
             val second = ceil(left / 1000).toInt()
             if (mine && second in 1..5 && second < lastTick) {
                 lastTick = second
