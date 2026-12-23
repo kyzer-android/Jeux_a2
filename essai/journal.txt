@@ -1,0 +1,97 @@
+== profil
+b'Performing Streamed Install\nSuccess\n'
+capture 1 profil
+capture 2 profil-rempli
+capture 3 accueil-portrait
+capture 4 accueil-paysage
+== solo
+capture 5 solo-portrait
+capture 6 table
+capture 7 table-pioche
+capture 8 table-choisie
+capture 9 INTROUVABLE
+['Talon, 28 cartes', '28', '10 de cœur', '10 de carreau', 'Temps restant : 22 secondes', '21', 'Pioche une carte', 'Bot a rejeté : 10 de carreau', 'Points morts', '44', 'Ranger', '0 pts', 'Bot', '0 pts', 'Toi', 'Menu', 'as de trèfle', 'as de cœur', '2 de pique', '4 de cœur', '5 de trèfle', '5 de carreau', '6 de trèfle', '6 de cœur', '4 de carreau', 'roi de carreau']
+Traceback (most recent call last):
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 157, in <module>
+    try: step(nom,f)
+         ~~~~^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 68, in step
+    print("==",name,flush=True); f()
+                                 ~^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 117, in solo
+    s=move()
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 51, in move
+    tap("Rejeter",exact=True); return "rejette"
+    ~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 27, in tap
+    def tap(t,**k): touch(find(t,**k))
+                          ~~~~^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 25, in find
+    shot("INTROUVABLE"); print([x.get("text") or x.get("content-desc") for x in nodes() if x.get("text") or x.get("content-desc")]); raise AssertionError("introuvable : "+t)
+                                                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: introuvable : Rejeter
+capture 10 ECHEC-solo
+== local
+capture 11 local
+voisin recoit who
+capture 12 local-joueur
+voisin recoit invite
+capture 13 invitation-envoyee
+capture 14 table-local
+capture 15 coupure
+capture 16 local-reprise
+voisin recoit invite
+reprise ok 26 26
+== enligne
+capture 17 serveur
+capture 18 refus
+capture 19 en-ligne
+capture 20 table-en-ligne
+capture 21 INTROUVABLE
+['Talon, 28 cartes', '28', 'roi de cœur', '10 de cœur', 'Temps restant : 39 secondes', '39', 'Pioche une carte', 'Camille a rejeté : 10 de cœur', 'Points morts', '34', 'Ranger', '0 pts', 'Camille', '0 pts', 'Toi', 'Menu', '5 de trèfle', '6 de trèfle', '7 de trèfle', '10 de pique', 'valet de pique', 'dame de pique', '6 de cœur', '8 de pique', '10 de trèfle', 'roi de carreau']
+Traceback (most recent call last):
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 157, in <module>
+    try: step(nom,f)
+         ~~~~^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 68, in step
+    print("==",name,flush=True); f()
+                                 ~^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 143, in enligne
+    for _ in range(8): move()
+                       ~~~~^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 51, in move
+    tap("Rejeter",exact=True); return "rejette"
+    ~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 27, in tap
+    def tap(t,**k): touch(find(t,**k))
+                          ~~~~^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e.py", line 25, in find
+    shot("INTROUVABLE"); print([x.get("text") or x.get("content-desc") for x in nodes() if x.get("text") or x.get("content-desc")]); raise AssertionError("introuvable : "+t)
+                                                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: introuvable : Rejeter
+capture 22 ECHEC-enligne
+== invite
+capture 23 invitation-recue
+capture 24 table-invite
+== maj
+capture 25 maj
+capture 26 maj-prete
+capture 27 maj-android
+ECHECS : 2
+--- serveur
+Jeux à 2 : port 47310, notifications inactives
+
+--- robot
+hieu","avatar":"chat","view":{"match":"14553eaf-7b7d-4
+{"t":"relay","table":"aaf75472-e891-43f5-a189-c6b540e49d50","m":{"t":"state","game":"gin-rami","host":"Mathieu","avatar":"chat","view":{"match":"14553eaf-7b7d-4
+{"t":"relay","table":"aaf75472-e891-43f5-a189-c6b540e49d50","m":{"t":"state","game":"gin-rami","host":"Mathieu","avatar":"chat","view":{"match":"14553eaf-7b7d-4
+{"t":"relay","table":"aaf75472-e891-43f5-a189-c6b540e49d50","m":{"t":"state","game":"gin-rami","host":"Mathieu","avatar":"chat","view":{"match":"14553eaf-7b7d-4
+{"t":"relay","table":"aaf75472-e891-43f5-a189-c6b540e49d50","m":{"t":"state","game":"gin-rami","host":"Mathieu","avatar":"chat","view":{"match":"14553eaf-7b7d-4
+{"t":"relay","table":"aaf75472-e891-43f5-a189-c6b540e49d50","m":{"t":"state","game":"gin-rami","host":"Mathieu","avatar":"chat","view":{"match":"14553eaf-7b7d-4
+{"t":"relay","table":"aaf75472-e891-43f5-a189-c6b540e49d50","m":{"t":"state","game":"gin-rami","host":"Mathieu","avatar":"chat","view":{"match":"14553eaf-7b7d-4
+{"t":"peer","table":"aaf75472-e891-43f5-a189-c6b540e49d50","online":false}
+{"t":"invited","invite":"702e9ac0-085a-40f7-ba49-ae02e6c98363"}
+{"t":"start","table":"3418e5a8-fc98-4688-869b-024f19f6b782","role":"host","game":"gin-rami","peer":{"id":"6101df79-4f52-421f-b421-deb539eef174","name":"Mathieu"
+{"t":"relay","table":"3418e5a8-fc98-4688-869b-024f19f6b782","m":{"t":"hello","v":1,"id":"6101df79-4f52-421f-b421-deb539eef174","name":"Mathieu","avatar":"chat"}
+{"t":"table-end"}
+
