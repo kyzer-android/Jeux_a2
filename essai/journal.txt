@@ -1,0 +1,14 @@
+> Task :app:compileDebugKotlin FAILED
+e: file:///home/runner/work/Jeux_a2/Jeux_a2/app/src/main/java/com/kyzer/jeuxa2/ui/Kit.kt:172:17 None of the following functions can be called with the arguments supplied: 
+public abstract fun drawRoundRect(brush: Brush, topLeft: Offset = ..., size: Size = ..., cornerRadius: CornerRadius = ..., alpha: Float = ..., style: DrawStyle = ..., colorFilter: ColorFilter? = ..., blendMode: BlendMode = ...): Unit defined in androidx.compose.ui.graphics.drawscope.DrawScope
+public abstract fun drawRoundRect(color: Color, topLeft: Offset = ..., size: Size = ..., cornerRadius: CornerRadius = ..., style: DrawStyle = ..., alpha: Float = ..., colorFilter: ColorFilter? = ..., blendMode: BlendMode = ...): Unit defined in androidx.compose.ui.graphics.drawscope.DrawScope
+e: file:///home/runner/work/Jeux_a2/Jeux_a2/app/src/main/java/com/kyzer/jeuxa2/ui/Kit.kt:238:17 None of the following functions can be called with the arguments supplied: 
+public abstract fun drawRoundRect(brush: Brush, topLeft: Offset = ..., size: Size = ..., cornerRadius: CornerRadius = ..., alpha: Float = ..., style: DrawStyle = ..., colorFilter: ColorFilter? = ..., blendMode: BlendMode = ...): Unit defined in androidx.compose.ui.graphics.drawscope.DrawScope
+public abstract fun drawRoundRect(color: Color, topLeft: Offset = ..., size: Size = ..., cornerRadius: CornerRadius = ..., style: DrawStyle = ..., alpha: Float = ..., colorFilter: ColorFilter? = ..., blendMode: BlendMode = ...): Unit defined in androidx.compose.ui.graphics.drawscope.DrawScope
+--
+* What went wrong:
+Execution failed for task ':app:compileDebugKotlin'.
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+--
+BUILD FAILED in 2m 17s
+25 actionable tasks: 25 executed
