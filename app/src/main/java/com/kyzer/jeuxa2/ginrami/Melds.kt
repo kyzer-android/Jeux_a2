@@ -55,13 +55,18 @@ object Melds {
     }
 
     /**
-     * La carte à rejeter pour frapper : la plus grosse carte morte. [forbidden] est la carte prise
-     * à la défausse ce tour-ci. Null si aucun rejet ne permet de frapper.
+     * La carte à rejeter pour frapper, null si aucun rejet ne le permet. Un gin possible passe avant tout ;
+     * sinon la carte [preferred], choisie par le joueur, si elle permet de frapper ; sinon la plus grosse carte morte.
+     * [forbidden] est la carte prise à la défausse ce tour-ci.
      */
-    fun knockCard(hand: List<Int>, forbidden: Int?): Int? = hand.filter { it != forbidden }
-        .map { it to best(hand - it).deadwood }
-        .filter { it.second <= GinRules.KNOCK_MAX }
-        .minWithOrNull(compareBy({ it.second }, { -it.first.points }))?.first
+    fun knockCard(hand: List<Int>, forbidden: Int?, preferred: Int? = null): Int? {
+        val options = hand.filter { it != forbidden }
+            .map { it to best(hand - it).deadwood }
+            .filter { it.second <= GinRules.KNOCK_MAX }
+        val gins = options.filter { it.second == 0 }
+        val allowed = gins.ifEmpty { options }
+        return (allowed.firstOrNull { it.first == preferred } ?: allowed.minWithOrNull(compareBy({ it.second }, { -it.first.points })))?.first
+    }
 
     /**
      * Combinaisons que le joueur a réellement formées en rangeant sa main : cartes voisines, suites

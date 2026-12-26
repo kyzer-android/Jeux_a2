@@ -62,7 +62,7 @@ class GinGame(private var target: Int = GinRules.TARGET, private val random: Ran
             Phase.OFFER -> pass(p)
             Phase.DRAW, Phase.DISCARD -> {
                 if (phase == Phase.DRAW) drawStock(p)
-                // Jamais de frappe automatique : c'est au joueur de la décider.
+                // Jamais de frappe automatique à quelques points : c'est au joueur de la décider. Un gin, lui, compte toujours.
                 val card = hands[p].filter { it != taken }
                     .minWith(compareBy({ Melds.best(hands[p] - it).deadwood }, { -it.points }))
                 discard(p, card, knock = false)
@@ -129,13 +129,15 @@ class GinGame(private var target: Int = GinRules.TARGET, private val random: Ran
     private fun discard(p: Int, card: Int, knock: Boolean): Boolean {
         if (phase != Phase.DISCARD || card !in hands[p] || card == taken) return false
         val kept = hands[p] - card
-        if (knock && Melds.best(kept).deadwood > GinRules.KNOCK_MAX) return false
+        val dead = Melds.best(kept).deadwood
+        if (knock && dead > GinRules.KNOCK_MAX) return false
 
         hands[p].remove(card)
         discard += card
         taken = null
         drawn = null
-        if (knock) {
+        // Plus aucune carte morte : c'est gin, même par un simple rejet. Continuer n'aurait aucun intérêt.
+        if (knock || dead == 0) {
             event = event("knock", p, card)
             score(p)
             return true

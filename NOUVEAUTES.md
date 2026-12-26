@@ -2,6 +2,11 @@
 
 Modifier ce fichier sur `main` ou `gin-rami` lance la publication (voir `.github/workflows/publish.yml`).
 
+## Gin automatique
+
+- Rejeter sa dernière carte morte fait gin tout de suite, sans passer par le bouton
+- Le bouton « Gin ! » s'affiche dès qu'un gin est possible, quelle que soit la carte sélectionnée
+
 ## Nouveau jeu : le Ramicube
 
 - Des tuiles, des suites et des groupes, sur une table que l'on peut réarranger librement
