@@ -30,7 +30,7 @@ val GinRamiDef = GameDef(
         "Frapper" to "Avec ${GinRules.KNOCK_MAX} points morts ou moins après ton rejet, tu peux frapper. " +
             "L'autre ajoute alors ses cartes isolées à tes combinaisons, et tu marques la différence.",
         "Gin" to "Zéro point mort : tu marques les points morts de l'autre plus ${GinRules.GIN_BONUS}, " +
-            "et il ne peut rien ajouter.",
+            "et il ne peut rien ajouter. Le gin s'annonce tout seul dès que tu rejettes ta dernière carte morte.",
         "Contre" to "Si l'autre a autant ou moins de points morts que toi quand tu frappes, " +
             "c'est lui qui marque la différence plus ${GinRules.UNDERCUT_BONUS}.",
         "Fin" to "Le premier au nombre de points choisi (${GinRules.TARGETS.joinToString(", ")}) gagne. " +

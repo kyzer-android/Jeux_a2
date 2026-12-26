@@ -334,8 +334,7 @@ private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewMo
                 ActionButton("Passer", Glow.AZUR, w) { endTurn("pass") }
             }
             v.canDiscard -> {
-                // Sans choix du joueur, ou si sa carte ne permet pas de frapper : la plus grosse carte morte.
-                val chosen = remember(v.hand, picked) { picked?.takeIf { Melds.best(v.hand - it).deadwood <= GinRules.KNOCK_MAX } ?: Melds.knockCard(v.hand, v.taken) }
+                val chosen = remember(v.hand, picked) { Melds.knockCard(v.hand, v.taken, preferred = picked) }
                 if (chosen == null) Spacer(Modifier.height(62.dp)) else {
                     val dead = remember(chosen, v.hand) { Melds.best(v.hand - chosen).deadwood }
                     ActionButton(if (dead == 0) "Gin !" else "Frapper", Glow.FEU, w, if (dead == 0) null else "à $dead ${if (dead > 1) "points" else "point"}") {
