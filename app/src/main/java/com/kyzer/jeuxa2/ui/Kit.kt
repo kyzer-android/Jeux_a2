@@ -45,7 +45,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -111,25 +110,14 @@ fun JeuxTheme(content: @Composable () -> Unit) = MaterialTheme(
 const val STAGE_W = 844
 const val STAGE_H = 390
 
-/** Le décor est plus grand que la scène, pour couvrir aussi les tablettes. */
-private const val SCENE_W = 1000f
-private const val SCENE_H = 620f
-
-/** Affiche le décor plein écran et, au centre, une scène de 844 x 390 agrandie pour remplir l'écran. */
+/** Une scène posée sur le plateau, avec un voile en option pour l'assombrir. Le décor et le plateau viennent de [GameBoard]. */
 @Composable
-fun Stage(veil: Brush? = null, veilAlpha: () -> Float = { 1f }, content: @Composable BoxScope.() -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
-    val scale = minOf(constraints.maxWidth / STAGE_W.toFloat(), constraints.maxHeight / STAGE_H.toFloat())
-    val scene = painterResource(R.drawable.table)
-    Canvas(Modifier.fillMaxSize()) {
-        val k = maxOf(scale, size.width / SCENE_W, size.height / SCENE_H)
-        val s = Size(SCENE_W * k, SCENE_H * k)
-        translate((size.width - s.width) / 2, (size.height - s.height) / 2) { with(scene) { draw(s) } }
-        veil?.let { drawRect(it, alpha = veilAlpha()) }
-    }
+fun Stage(veil: Brush? = null, veilAlpha: () -> Float = { 1f }, content: @Composable BoxScope.() -> Unit) {
+    if (veil != null) Canvas(Modifier.fillMaxSize()) { drawRect(veil, alpha = veilAlpha()) }
     StageLayer(content)
 }
 
-/** La scène seule, sans décor : pour poser quelque chose par-dessus une table, aux mêmes coordonnées. */
+/** Une scène de 844 x 390 agrandie pour remplir l'écran : pour poser quelque chose par-dessus une table, aux mêmes coordonnées. */
 @Composable
 fun StageLayer(content: @Composable BoxScope.() -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val scale = minOf(constraints.maxWidth / STAGE_W.toFloat(), constraints.maxHeight / STAGE_H.toFloat())

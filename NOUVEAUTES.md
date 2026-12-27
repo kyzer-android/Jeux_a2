@@ -1,6 +1,12 @@
 # Nouveautés
 
-Modifier ce fichier sur `main` ou `gin-rami` lance la publication (voir `.github/workflows/publish.yml`).
+La publication se lance à la main : onglet Actions, « Publier ».
+
+## Décors et arrivée du plateau
+
+- Un décor pour chaque jeu, assorti à son plateau
+- Au début d'une partie, le plateau tombe du ciel, surgit du décor ou se redresse, au hasard
+- Trois accueils tirés au hasard : les pièces des jeux, un salon au coin du feu, une terrasse au crépuscule
 
 ## Sept nouveaux jeux
 

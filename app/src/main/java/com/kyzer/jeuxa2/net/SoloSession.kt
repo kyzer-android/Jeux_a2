@@ -2,6 +2,7 @@ package com.kyzer.jeuxa2.net
 
 import com.kyzer.jeuxa2.core.Bot
 import com.kyzer.jeuxa2.core.GameDef
+import com.kyzer.jeuxa2.core.Opening
 import com.kyzer.jeuxa2.core.TurnClock
 import org.json.JSONObject
 import java.util.concurrent.Executors
@@ -21,6 +22,7 @@ class SoloSession(
     private val exec = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "jeux-solo").apply { isDaemon = true } }
     private val game = def.create(target)
     private var paused = false
+    private val opening = Opening()
     private val clock = TurnClock(exec, turnMs) {
         game.playForTimeout()
         publish()
@@ -54,15 +56,16 @@ class SoloSession(
     }
 
     private fun show() {
-        clock.update(game.turnKey, run = !paused, introMs = game.introMs)
+        clock.update(game.turnKey, run = !paused, introMs = game.introMs + opening.extraMs(game.turnKey))
         onState(SessionState.Playing(def.id, "Bot", BOT_AVATAR, connected = true, view = game.viewFor(0), clock = clock.snapshot(), solo = true))
     }
 
     private fun publish() {
+        val begins = opening.begins(game.viewFor(0).optString("match"), game.turnKey)
         show()
         val move = bot.play(game.viewFor(1)) ?: return
-        // Le bot attend la fin de la distribution (sauf dans les tests, où il joue sans délai).
-        val wait = if (delayMs > 0) delayMs + game.introMs else 0
+        // Le bot attend l'arrivée du plateau et la fin de la distribution (sauf dans les tests, où il joue sans délai).
+        val wait = if (delayMs > 0) delayMs + game.introMs + (if (begins) Opening.MS else 0) else 0
         try {
             exec.schedule({ if (game.act(1, move)) publish() }, wait, TimeUnit.MILLISECONDS)
         } catch (_: RejectedExecutionException) {

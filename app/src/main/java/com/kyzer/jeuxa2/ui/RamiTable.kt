@@ -12,7 +12,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -60,8 +59,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
@@ -73,7 +70,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.kyzer.jeuxa2.AppViewModel
-import com.kyzer.jeuxa2.R
 import com.kyzer.jeuxa2.core.Clock
 import com.kyzer.jeuxa2.core.Effects
 import com.kyzer.jeuxa2.core.Sfx
@@ -316,14 +312,12 @@ fun RamiTable(v: RamiView, s: SessionState.Playing, vm: AppViewModel, onLeave: (
         open?.let { RamiBot.attach(it, tile) }?.let(::show)
     }
 
-    Image(painterResource(R.drawable.paysage), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     StageLayer {
-        Decor()
         Tiles(v, scene, rows, line, before, dealing, dealt, playing, verdict, ::mayUse, ::drop, ::tap)
 
-        Seat(s.opponent, s.opponentAvatar, v, 1 - v.me, v.oppCount, s.clock.takeIf { dealt && !v.myTurn }, frozen = false, null, Modifier.offset(4.dp, 4.dp))
-        Seat("Toi", myAvatar, v, v.me, line.count { it != null }, s.clock.takeIf { dealt && v.myTurn }, frozen = sent, { fx.play(Sfx.TICK) }, Modifier.offset(4.dp, 266.dp))
-        Box(Modifier.offset(3.dp, 130.dp).size(97.dp, 132.dp).zIndex(36f), contentAlignment = Alignment.Center) {
+        Seat(s.opponent, s.opponentAvatar, v, 1 - v.me, v.oppCount, s.clock.takeIf { dealt && !v.myTurn }, frozen = false, null, Modifier.offset(4.dp, 4.dp).enters(dx = -110f))
+        Seat("Toi", myAvatar, v, v.me, line.count { it != null }, s.clock.takeIf { dealt && v.myTurn }, frozen = sent, { fx.play(Sfx.TICK) }, Modifier.offset(4.dp, 266.dp).enters(dx = -110f))
+        Box(Modifier.offset(3.dp, 130.dp).size(97.dp, 132.dp).zIndex(36f).enters(dx = -110f), contentAlignment = Alignment.Center) {
             Column(Modifier.fillMaxWidth().plate().padding(horizontal = 5.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(prompt(v, verdict, s.opponent, dealt), style = Embossed.copy(fontSize = 14.sp, lineHeight = 17.sp), textAlign = TextAlign.Center)
                 lastMove(v, s.opponent)?.takeIf { dealt }?.let {
@@ -332,7 +326,7 @@ fun RamiTable(v: RamiView, s: SessionState.Playing, vm: AppViewModel, onLeave: (
             }
         }
 
-        Column(Modifier.offset(743.dp, 6.dp).width(97.dp).zIndex(36f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Column(Modifier.offset(743.dp, 6.dp).width(97.dp).zIndex(36f).enters(dx = 110f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             val w = Modifier.fillMaxWidth()
             GameButton("Menu", w, Tone.BLEU, minHeight = 42.dp, fontSize = 15.sp, padding = 6.dp) { menu = true }
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -378,7 +372,7 @@ private val Wood = listOf(Color(0xFFE9B06B), Color(0xFFC98743), Color(0xFF9A5E28
 
 /** La table de feutrine bleue cerclée de cuir, et le chevalet en bois à deux étages. */
 @Composable
-private fun Decor() = Canvas(Modifier.fillMaxSize()) {
+fun RamiBoard(modifier: Modifier) = Canvas(modifier) {
     val u = density
     fun at(x: Float, y: Float) = Offset(x * u, y * u)
     fun box(w: Float, h: Float) = Size(w * u, h * u)

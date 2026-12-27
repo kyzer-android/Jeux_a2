@@ -6,7 +6,6 @@ import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -24,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,8 +54,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -67,7 +63,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.kyzer.jeuxa2.AppViewModel
-import com.kyzer.jeuxa2.R
 import com.kyzer.jeuxa2.core.Clock
 import com.kyzer.jeuxa2.core.Common
 import com.kyzer.jeuxa2.core.Sfx
@@ -161,21 +156,18 @@ fun SceneTable(layout: Layout, s: SessionState.Playing, vm: AppViewModel, onLeav
         }
     }
 
-    Image(painterResource(R.drawable.paysage), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     StageLayer {
-        // L'image du plateau déborde de la scène, pour couvrir les écrans plus hauts ou plus larges.
-        Image(painterResource(table.backdrop.res), null, Modifier.align(Alignment.Center).requiredSize(1000.dp, 620.dp), contentScale = ContentScale.FillBounds)
         SceneObjects(
             c, table, calm, ready = dealt && !sent && table.me.active && c.playing,
             onTap = { apply(layout.tap(s.view, pick, it)) },
             onDrop = { id, zone -> apply(layout.drop(s.view, pick, id, zone)) },
         )
 
-        SeatPlate(s.opponent, s.opponentAvatar, table.opp, s.clock.takeIf { dealt && table.opp.active }, c.turnNo, false, null, Modifier.offset(4.dp, 4.dp))
-        SeatPlate("Toi", myAvatar, table.me, s.clock.takeIf { dealt && table.me.active }, c.turnNo, sent, { fx.play(Sfx.TICK) }, Modifier.offset(4.dp, 266.dp))
+        SeatPlate(s.opponent, s.opponentAvatar, table.opp, s.clock.takeIf { dealt && table.opp.active }, c.turnNo, false, null, Modifier.offset(4.dp, 4.dp).enters(dx = -110f))
+        SeatPlate("Toi", myAvatar, table.me, s.clock.takeIf { dealt && table.me.active }, c.turnNo, sent, { fx.play(Sfx.TICK) }, Modifier.offset(4.dp, 266.dp).enters(dx = -110f))
         Prompt(if (dealt) table.prompt else "Distribution…", table.note.takeIf { dealt })
 
-        Column(Modifier.offset(743.dp, 6.dp).width(97.dp).zIndex(47f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.offset(743.dp, 6.dp).width(97.dp).zIndex(47f).enters(dx = 110f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             GameButton("Menu", Modifier.fillMaxWidth(), Tone.BLEU, minHeight = 42.dp, fontSize = 15.sp, padding = 6.dp) { menu = true }
             if (dealt) table.tools.forEach { a ->
                 GameButton(a.label, Modifier.fillMaxWidth(), Tone.BLEU, a.detail, a.on, minHeight = 44.dp, fontSize = 12.5.sp, padding = 6.dp) { if (!sent) apply(layout.press(s.view, pick, a.id)) }
@@ -438,7 +430,7 @@ private fun SeatPlate(name: String, avatar: String, seat: Seat, clock: Clock?, t
     }
 
 @Composable
-private fun Prompt(text: String, note: String?) = Box(Modifier.offset(3.dp, 130.dp).size(97.dp, 134.dp).zIndex(47f), contentAlignment = Alignment.Center) {
+private fun Prompt(text: String, note: String?) = Box(Modifier.offset(3.dp, 130.dp).size(97.dp, 134.dp).zIndex(47f).enters(dx = -110f), contentAlignment = Alignment.Center) {
     Column(Modifier.fillMaxWidth().plaque().padding(horizontal = 5.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(text, style = Embossed.copy(fontSize = 14.sp, lineHeight = 17.sp), textAlign = TextAlign.Center)
         note?.let {

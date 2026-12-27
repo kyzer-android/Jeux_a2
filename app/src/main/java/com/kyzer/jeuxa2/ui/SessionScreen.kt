@@ -54,19 +54,13 @@ fun SessionScreen(vm: AppViewModel) {
         }
         is SessionState.Playing -> {
             GameWindow()
-            when (s.gameId) {
-                GinRamiDef.id -> {
-                    GinTable(remember(s.view) { GinView.from(s.view) }, s, vm, leave)
-                    VoiceLayer(vm, s.opponent)
-                }
-                RamicubeDef.id -> {
-                    RamiTable(remember(s.view) { RamiView.from(s.view) }, s, vm, leave)
-                    VoiceLayer(vm, s.opponent, VoiceSpot(62, 6, textAfter = true))
-                }
-                // Tous les autres jeux partagent le même écran.
-                else -> Tables.find(s.gameId)?.let { layout ->
-                    SceneTable(layout, s, vm, leave)
-                    VoiceLayer(vm, s.opponent, VoiceSpot(62, 6, textAfter = true))
+            val spot = if (s.gameId == GinRamiDef.id) null else VoiceSpot(62, 6, textAfter = true)
+            GameBoard(s, vm, over = { if (spot == null) VoiceLayer(vm, s.opponent) else VoiceLayer(vm, s.opponent, spot) }) {
+                when (s.gameId) {
+                    GinRamiDef.id -> GinTable(remember(s.view) { GinView.from(s.view) }, s, vm, leave)
+                    RamicubeDef.id -> RamiTable(remember(s.view) { RamiView.from(s.view) }, s, vm, leave)
+                    // Tous les autres jeux partagent le même écran.
+                    else -> Tables.find(s.gameId)?.let { SceneTable(it, s, vm, leave) }
                 }
             }
         }

@@ -165,10 +165,10 @@ fun GinTable(v: GinView, s: SessionState.Playing, vm: AppViewModel, onLeave: () 
     Stage {
         TableTop(v, s, vm, deal, order, frozen = sent, onEndTurn = { sent = true })
         if (over && v.result != null && v.result.type != "void") KnockBanner(v, v.result, s.opponent)
-        PlayerPlate(s.opponent, s.opponentAvatar, v.scoreBefore(1 - v.me), v.target, active = deal.done && !v.myTurn, Modifier.offset(350.dp, 4.dp), wide = true)
-        PlayerPlate("Toi", myAvatar, v.scoreBefore(v.me), v.target, active = deal.done && v.myTurn, Modifier.offset(14.dp, 284.dp), wide = false)
+        PlayerPlate(s.opponent, s.opponentAvatar, v.scoreBefore(1 - v.me), v.target, active = deal.done && !v.myTurn, Modifier.offset(350.dp, 4.dp).enters(dy = -60f), wide = true)
+        PlayerPlate("Toi", myAvatar, v.scoreBefore(v.me), v.target, active = deal.done && v.myTurn, Modifier.offset(14.dp, 284.dp).enters(dx = -130f), wide = false)
 
-        GameButton("Menu", Modifier.offset(14.dp, 12.dp).zIndex(36f), Tone.BLEU, minHeight = 44.dp, fontSize = 15.sp, padding = 14.dp) { menu = true }
+        GameButton("Menu", Modifier.offset(14.dp, 12.dp).zIndex(36f).enters(dx = -130f), Tone.BLEU, minHeight = 44.dp, fontSize = 15.sp, padding = 14.dp) { menu = true }
         if (!s.connected) {
             Text(
                 "Connexion perdue avec ${s.opponent}. La partie reprendra toute seule dès son retour.",
@@ -256,7 +256,7 @@ private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewMo
     OpponentFlight(v)
 
     // À gauche, le chrono et la consigne ; à droite, les points morts.
-    Column(Modifier.offset(118.dp, 118.dp).width(210.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.offset(118.dp, 118.dp).width(210.dp).enters(), horizontalAlignment = Alignment.CenterHorizontally) {
         s.clock?.let { Dial(it, v, mine = v.myTurn, visible = deal.done, frozen = frozen, onTick = { vm.effects.play(Sfx.TICK) }) }
         Text(if (deal.done) prompt(v, s.opponent) else "Distribution…", style = Embossed.copy(fontSize = 18.sp, lineHeight = 22.sp), textAlign = TextAlign.Center)
         lastMove(v, s.opponent)?.takeIf { deal.done }?.let {

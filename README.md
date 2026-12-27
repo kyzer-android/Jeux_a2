@@ -55,7 +55,9 @@ Elle ne prouve donc pas l'origine d'un APK : n'installer que ceux du serveur ou 
 
 Les étapes sont décrites dans `core/Catalogue.kt`. Le serveur n'a rien à savoir du nouveau jeu.
 
-Les plateaux et les pions viennent de `outils/decor/plateaux.py` (Blender), rangés dans l'app par `plateaux_webp.py`.
+Les plateaux et les pions viennent de `outils/decor/plateaux.py` (Blender), rangés dans l'app par `plateaux_webp.py` ; la table du gin rami vient de `table.py`.
+Chaque jeu a son décor fixe (`fonds.py`), choisi dans `ui/GameBoard.kt`, qui fait aussi arriver le plateau de trois façons tirées au hasard (`scene/Arrival.kt`).
+L'accueil montre au hasard un de ses trois décors (`accueil.py`), chacun en deux cadrages.
 
 Othello, Jaipur, Skip-Bo et Phase 10 sont des marques de leurs éditeurs, sans lien avec ce projet. Les dessins sont originaux.
 Pour changer le nom affiché d'un jeu : `name` dans sa fiche `GameDef`.

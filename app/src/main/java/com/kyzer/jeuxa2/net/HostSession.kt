@@ -1,6 +1,7 @@
 package com.kyzer.jeuxa2.net
 
 import com.kyzer.jeuxa2.core.GameDef
+import com.kyzer.jeuxa2.core.Opening
 import com.kyzer.jeuxa2.core.TurnClock
 import com.kyzer.jeuxa2.core.TwoPlayerGame
 import org.json.JSONObject
@@ -46,6 +47,7 @@ class HostSession(
     private var guestName: String = saved?.getString("guestName") ?: invited?.name ?: ""
     private var guestAvatar: String = saved?.optString("guestAvatar") ?: invited?.avatar ?: ""
     private var guest: Link? = null
+    private val opening = Opening()
     private val turnMs = saved?.optLong("turnMs") ?: turnMs
     private val clock = TurnClock(exec, this.turnMs) {
         // L'autre ne répond déjà plus : ce n'est pas lui qui est lent, c'est la liaison. On ne joue pas à sa place.
@@ -182,7 +184,8 @@ class HostSession(
         // Le chrono s'arrête tant que l'autre joueur est déconnecté ou muet, et le temps du silence est rendu.
         val linked = guest != null && !quiet
         val wasRunning = clock.snapshot()?.running == true
-        clock.update(g.turnKey, run = linked, introMs = g.introMs)
+        opening.begins(g.viewFor(0).optString("match"), g.turnKey)
+        clock.update(g.turnKey, run = linked, introMs = g.introMs + opening.extraMs(g.turnKey))
         if (!linked && wasRunning) clock.refund(silence())
         val time = clock.snapshot()
         guest?.send(

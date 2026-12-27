@@ -19,6 +19,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -37,23 +38,29 @@ fun App(vm: AppViewModel) = JeuxTheme {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = Color.White) {
         val update by vm.updater.state.collectAsState()
         val screen by vm.screen.collectAsState()
-        if (update !is UpdateState.Ok && screen != Screen.Session) {
-            // Tant qu'une mise à jour est nécessaire, rien d'autre n'est accessible.
-            UpdateScreen(update, vm::download, vm::installUpdate)
-            return@Surface
-        }
-        BackHandler(enabled = screen !is Screen.Home && screen !is Screen.Session && (screen as? Screen.Profile)?.first != true) { vm.home() }
-        when (val s = screen) {
-            is Screen.Profile -> ProfileScreen(vm, s.first)
-            Screen.Home -> HomeScreen(vm)
-            Screen.Local -> LocalScreen(vm)
-            Screen.Online -> OnlineScreen(vm)
-            Screen.OnlineSetup -> OnlineSetupScreen(vm)
-            Screen.Solo -> SoloScreen(vm)
-            Screen.Session -> SessionScreen(vm)
-        }
-        Invitations(vm)
+        val welcome by vm.welcome.collectAsState()
+        CompositionLocalProvider(LocalWelcome provides welcome) { Screens(vm, update, screen) }
     }
+}
+
+@Composable
+private fun Screens(vm: AppViewModel, update: UpdateState, screen: Screen) {
+    if (update !is UpdateState.Ok && screen != Screen.Session) {
+        // Tant qu'une mise à jour est nécessaire, rien d'autre n'est accessible.
+        UpdateScreen(update, vm::download, vm::installUpdate)
+        return
+    }
+    BackHandler(enabled = screen !is Screen.Home && screen !is Screen.Session && (screen as? Screen.Profile)?.first != true) { vm.home() }
+    when (screen) {
+        is Screen.Profile -> ProfileScreen(vm, screen.first)
+        Screen.Home -> HomeScreen(vm)
+        Screen.Local -> LocalScreen(vm)
+        Screen.Online -> OnlineScreen(vm)
+        Screen.OnlineSetup -> OnlineSetupScreen(vm)
+        Screen.Solo -> SoloScreen(vm)
+        Screen.Session -> SessionScreen(vm)
+    }
+    Invitations(vm)
 }
 
 /** Fenêtres communes à tous les écrans : invitation reçue, invitation envoyée, petit message. */
