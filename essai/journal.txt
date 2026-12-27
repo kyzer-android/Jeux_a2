@@ -33,3 +33,5 @@ Traceback (most recent call last):
 AssertionError: ('c32', 'g0-1', {'!g0-0--1': '187,152', '!g0-0-1': '291,152', '!g0-1--1': '404,152', '!g0-1-1': '508,152', '!stock': '606,163', '!defausse': '681,163', 'c50': '309,327', 'c53': '356,324', 'c32': '403,324', 'c38': '450,324', 'c28': '497,327'})
 capture 12 ECHEC-phase-10
 
+gestes : {'phase-10': {'pioche glissee': 5, 'touche': 4, 'glisse': 4, 'casiers': 1}, 'retour': 1}
+ECHECS : ['phase-10']
