@@ -16,6 +16,7 @@ abstract class GuestBase(private val me: Identity, private val onState: (Session
     @Volatile protected var last: SessionState.Playing? = null
         private set
 
+    @Volatile private var menu = false
     @Volatile private var heardAt = System.nanoTime()
     private val pulse = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "jeux-signe").apply { isDaemon = true } }
 
@@ -36,13 +37,18 @@ abstract class GuestBase(private val me: Identity, private val onState: (Session
 
     override fun act(action: JSONObject) = send(JSONObject().put("t", "act").put("a", action))
 
+    override fun setMenu(open: Boolean) {
+        menu = open
+        send(JSONObject().put("t", "menu").put("open", open))
+    }
+
     override fun stop() {
         running = false
         pulse.shutdownNow()
         shutdown()
     }
 
-    protected fun hello() = send(me.into(JSONObject().put("t", "hello")))
+    protected fun hello() = send(me.into(JSONObject().put("t", "hello").put("menu", menu)))
 
     protected fun lost() {
         val playing = last ?: return
@@ -65,9 +71,10 @@ abstract class GuestBase(private val me: Identity, private val onState: (Session
             "beat" -> if (last?.connected == false) hello()
             "state" -> {
                 val view = m.optJSONObject("view") ?: return
-                val clock = m.optLong("total").takeIf { it > 0 }?.let { Clock(m.optLong("left"), it, running = true) }
+                val clock = m.optLong("total").takeIf { it > 0 }?.let { Clock(m.optLong("left"), it, running = m.optBoolean("running", true)) }
                 last = SessionState.Playing(
                     m.optString("game"), m.optString("host").take(20), m.optString("avatar").take(20), true, view, clock,
+                    opponentInMenu = m.optBoolean("menu"),
                 ).also(onState)
             }
             "refuse" -> end(m.optString("why"))

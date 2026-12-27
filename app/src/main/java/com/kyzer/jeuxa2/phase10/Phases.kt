@@ -41,10 +41,15 @@ data class Group(val kind: Kind, val cards: List<Int>, val low: Int = 0) {
         else -> 0
     }
 
+    /** Côtés où [card] peut aller : un joker peut prolonger une suite par les deux bouts. */
+    fun sides(card: Int): List<Int> =
+        if (kind == Kind.RUN && card.isWild) listOf(1, -1).filter { if (it == 1) high < 12 else low > 1 } else listOf(fits(card)).filter { it != 0 }
+
     /** Numéro commun d'un brelan. */
     val number get() = cards.firstOrNull { !it.isWild }?.value ?: 0
 
-    fun plus(card: Int) = when (fits(card)) {
+    /** Le groupe avec [card] en plus, du côté [side] si elle peut y aller. */
+    fun plus(card: Int, side: Int = 0) = when (if (side in sides(card)) side else fits(card)) {
         1 -> copy(cards = cards + card)
         -1 -> copy(cards = listOf(card) + cards, low = low - 1)
         else -> this

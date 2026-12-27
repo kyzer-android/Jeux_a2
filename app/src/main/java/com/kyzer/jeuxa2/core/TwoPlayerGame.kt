@@ -31,6 +31,9 @@ interface TwoPlayerGame {
     /** Identifie le tour en cours, pour le chrono ; null quand personne n'a à jouer. */
     val turnKey: String?
 
+    /** Les joueurs que le chrono attend : celui dont c'est le tour, ou les deux s'ils jouent en même temps. */
+    val awaited: List<Int> get() = if (turnKey == null) emptyList() else listOf(viewFor(0).getInt("turn"))
+
     /**
      * Durée de l'animation qui précède ce tour (distribution…), en ms : le chrono et le bot
      * attendent qu'elle soit finie. 0 le plus souvent.

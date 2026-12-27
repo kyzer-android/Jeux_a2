@@ -1,12 +1,9 @@
 package com.kyzer.jeuxa2.ui
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -15,9 +12,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.MutableState
@@ -47,26 +42,17 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Matrix
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathMeasure
-import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -76,7 +62,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -93,11 +78,12 @@ import com.kyzer.jeuxa2.ginrami.Phase
 import com.kyzer.jeuxa2.ginrami.cardName
 import com.kyzer.jeuxa2.ginrami.rank
 import com.kyzer.jeuxa2.net.SessionState
+import com.kyzer.jeuxa2.scene.Fan
+import com.kyzer.jeuxa2.scene.HandOrder
+import com.kyzer.jeuxa2.scene.LEAVE_Y
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.ceil
-import kotlin.math.roundToInt
 
 // Positions sur la scène de 844 x 390 (coin haut gauche des cartes). Les piles tombent sur les deux anneaux du tapis.
 internal val STOCK = Offset(341f, 134f)
@@ -105,14 +91,10 @@ internal val DISCARD = Offset(431f, 134f)
 private val OPPONENT = Offset(386f, 40f)
 internal const val PILE_W = 72f
 internal const val PILE_H = 102f
-internal const val HAND_W = 84f
-internal const val HAND_H = 119f
+private val FAN = Fan()
 
 /** Emplacement et inclinaison de la carte [i] d'une main de [n] cartes tenue en éventail. */
-internal fun slot(i: Int, n: Int): Pair<Offset, Float> {
-    val o = i - (n - 1) / 2f
-    return Offset(430f + o * 47f - HAND_W / 2, 264f + o * o * .75f) to o * 1.7f
-}
+internal fun slot(i: Int, n: Int): Pair<Offset, Float> = FAN.slot(i, n).let { Offset(it.x, it.y) to it.tilt }
 
 /** Place de la carte [i] parmi les [n] de l'adversaire : (coin haut gauche, inclinaison). */
 internal fun opponentSlot(i: Int, n: Int): Pair<Offset, Float> {
@@ -165,10 +147,10 @@ fun GinTable(v: GinView, s: SessionState.Playing, vm: AppViewModel, onLeave: () 
     Stage {
         TableTop(v, s, vm, deal, order, frozen = sent, onEndTurn = { sent = true })
         if (over && v.result != null && v.result.type != "void") KnockBanner(v, v.result, s.opponent)
-        PlayerPlate(s.opponent, s.opponentAvatar, v.scoreBefore(1 - v.me), v.target, active = deal.done && !v.myTurn, Modifier.offset(350.dp, 4.dp), wide = true)
-        PlayerPlate("Toi", myAvatar, v.scoreBefore(v.me), v.target, active = deal.done && v.myTurn, Modifier.offset(14.dp, 284.dp), wide = false)
+        PlayerPlate(s.opponent, s.opponentAvatar, v.scoreBefore(1 - v.me), v.target, active = deal.done && !v.myTurn, Modifier.offset(350.dp, 4.dp).enters(dy = -60f), wide = true)
+        PlayerPlate("Toi", myAvatar, v.scoreBefore(v.me), v.target, active = deal.done && v.myTurn, Modifier.offset(14.dp, 284.dp).enters(dx = -130f), wide = false)
 
-        GameButton("Menu", Modifier.offset(14.dp, 12.dp).zIndex(36f), Tone.BLEU, minHeight = 44.dp, fontSize = 15.sp, padding = 14.dp) { menu = true }
+        GameButton("Menu", Modifier.offset(14.dp, 12.dp).zIndex(36f).enters(dx = -130f), Tone.BLEU, minHeight = 44.dp, fontSize = 15.sp, padding = 14.dp) { menu = true }
         if (!s.connected) {
             Text(
                 "Connexion perdue avec ${s.opponent}. La partie reprendra toute seule dès son retour.",
@@ -197,20 +179,8 @@ private fun KnockBanner(v: GinView, r: GinResult, opponent: String) {
     }
 }
 
-/** Position animée d'une carte de ma main. */
-private class Pose(start: Offset, faceUp: Boolean) {
-    val at = Animatable(start, Offset.VectorConverter)
-    val flip = Animatable(if (faceUp) 0f else 180f)
-    var dealt by mutableStateOf(false)
-}
-
 /** Une carte de ma main au moment où elle part vers la défausse : centre, inclinaison et taille, pour repartir de là. */
 private class Launch(val center: Offset, val tilt: Float, val zoom: Float)
-
-/** Une carte tenue par le doigt : une des miennes, ou le dessus d'une pile ([card] null pour le talon). */
-private class Held(val card: Int?, val pile: Boolean, start: Offset) {
-    var at by mutableStateOf(start)
-}
 
 @Composable
 private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewModel, deal: Deal, arranged: MutableState<List<Int>>, frozen: Boolean, onEndTurn: () -> Unit) {
@@ -227,12 +197,7 @@ private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewMo
 
     /** Où ranger la prochaine carte piochée quand on l'a fait glisser : (place dans la main, point de lâcher). */
     var landing by remember(deal) { mutableStateOf<Pair<Int, Offset>?>(null) }
-    val hand = remember(order, v.hand) {
-        val kept = order.filter { it in v.hand }
-        val new = v.hand - kept.toSet()
-        val place = landing?.first
-        if (new.size == 1 && place != null) kept.toMutableList().apply { add(place.coerceIn(0, size), new[0]) } else kept + new
-    }
+    val hand = remember(order, v.hand) { HandOrder.arrange(order, v.hand, landing?.first) }
     // Une carte piochée garde la place où elle a été posée.
     LaunchedEffect(v.hand) { if (landing != null && v.canDiscard) { order = hand; landing = null } }
 
@@ -242,7 +207,6 @@ private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewMo
     // Les positions appartiennent à la table, pas aux cartes affichées : changer de place dans la main ne les perd pas.
     val poses = remember(deal) { mutableMapOf<Int, Pose>() }
     LaunchedEffect(v.hand) { poses.keys.retainAll(v.hand.toSet()) }
-    val scope = rememberCoroutineScope()
 
     /** Point de départ d'une carte que je rejette. */
     val launches = remember { mutableMapOf<Int, Launch>() }
@@ -252,11 +216,11 @@ private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewMo
     }
 
     OpponentHand(v.oppCount, deal)
-    Piles(v, deal, launches, lifted = held?.takeIf { it.pile })
+    Piles(v, deal, launches, lifted = held?.takeIf { !it.mine })
     OpponentFlight(v)
 
     // À gauche, le chrono et la consigne ; à droite, les points morts.
-    Column(Modifier.offset(118.dp, 118.dp).width(210.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.offset(118.dp, 118.dp).width(210.dp).enters(), horizontalAlignment = Alignment.CenterHorizontally) {
         s.clock?.let { Dial(it, v, mine = v.myTurn, visible = deal.done, frozen = frozen, onTick = { vm.effects.play(Sfx.TICK) }) }
         Text(if (deal.done) prompt(v, s.opponent) else "Distribution…", style = Embossed.copy(fontSize = 18.sp, lineHeight = 22.sp), textAlign = TextAlign.Center)
         lastMove(v, s.opponent)?.takeIf { deal.done }?.let {
@@ -274,49 +238,55 @@ private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewMo
         // La clé doit envelopper tout le reste : c'est elle qui permet à une carte de changer de place sans être recréée.
         key(v.match, v.handNo, card) {
             if (deal.reached(v, i, mine = true)) HandCard(
-                card, i, hand.size,
+                FAN, i, hand.size,
                 poses.getOrPut(card) { Pose(landing?.second ?: if (card == v.taken) DISCARD else STOCK, faceUp = card == v.taken) },
-                held?.takeIf { !it.pile && it.card == card }, card == picked, card == v.drawn, served = !deal.done,
+                held?.takeIf { it.mine && it.card == card }, raised = card == picked, edge = FreshEdge.takeIf { card == v.drawn }, served = !deal.done,
+                back = { CardBack(it) }, face = { m, edge -> CardFace(card, m, border = edge) },
             )
         }
     }
-    if (deal.done) MeldGlow(groups, hand, poses, held?.takeIf { !it.pile })
+    if (deal.done) MeldGlow(FAN, groups, hand, poses, held?.takeIf { it.mine })
 
     // La carte tirée d'une pile, sous le doigt.
-    held?.takeIf { it.pile }?.let { h ->
-        val m = Modifier.zIndex(34f).offset { h.at.toPixels(density) }.size(HAND_W.dp, HAND_H.dp)
+    held?.takeIf { !it.mine }?.let { h ->
+        val m = Modifier.zIndex(34f).heldAt(h)
         if (h.card == null) CardBack(m) else CardFace(h.card, m, border = Palette.Or)
     }
 
-    HandGestures(
-        enabled = deal.done, view = v, hand = hand, held = held,
+    if (deal.done) HandGestures(
+        FAN, hand, z = 35f,
+        loose = { p ->
+            val stock = p.x < (STOCK.x + PILE_W + DISCARD.x) / 2
+            val near = p.x in STOCK.x - 14f..DISCARD.x + PILE_W + 14f && p.y in STOCK.y - 14f..STOCK.y + PILE_H + 2f
+            if (!near || !(if (stock) v.canDraw else v.canTake)) null
+            else if (stock) Loose("stock", STOCK, drag = true) else Loose("take", DISCARD, drag = true, card = v.top)
+        },
         onHold = { held = it },
         onOrder = { order = it },
         onTap = { card -> selected = if (selected == card) null else card },
-        onTapPile = { stock -> landing = null; vm.act(if (stock) "stock" else "take") },
-        onDrawTo = { stock, place, at ->
-            landing = place to at
+        onTapLoose = { pile -> landing = null; vm.act(pile) },
+        onRelease = { h ->
+            val card = h.card!!
+            val away = h.at.y < LEAVE_Y && v.canDiscard && card != v.taken
+            poses[card] = Pose.dropped(h.at, parked = away)
             held = null
-            vm.act(if (stock) "stock" else "take")
-        },
-        onThrow = { card, at ->
-            launches[card] = Launch(at + Offset(HAND_W / 2, HAND_H * .47f), 0f, HELD_ZOOM * HAND_W / PILE_W)
-            selected = null
-            scope.launch {
-                poses[card]?.at?.snapTo(at)
-                held = null
+            if (away) {
+                launches[card] = Launch(h.at + Offset(HAND_W / 2, HAND_H * .47f), 0f, HELD_ZOOM * HAND_W / PILE_W)
+                selected = null
+                endTurn("discard", card)
             }
-            endTurn("discard", card)
         },
-        onDrop = { card, at, place ->
-            scope.launch {
-                val pose = poses[card]
-                pose?.at?.snapTo(at)
-                held = null
-                pose?.at?.animateTo(place, spring(.8f, Spring.StiffnessMedium))
+        onDrop = { h, place ->
+            // Relâchée trop tôt, elle reste sur sa pile.
+            held = null
+            if (place != null) {
+                landing = place to h.at
+                vm.act(h.id)
             }
         },
     )
+    // Sans réponse de l'autre téléphone, la carte lâchée revient dans la main.
+    LaunchedEffect(frozen) { if (!frozen) poses.values.forEach { it.parked = false } }
 
     GameButton(
         "Ranger", Modifier.align(Alignment.TopEnd).offset((-14).dp, 12.dp).zIndex(36f), Tone.BLEU, minHeight = 44.dp, fontSize = 15.sp, padding = 14.dp,
@@ -351,180 +321,6 @@ private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewMo
             }
         }
     }
-}
-
-private fun Offset.toPixels(density: Float) = IntOffset((x * density).roundToInt(), (y * density).roundToInt())
-
-/**
- * Tous les gestes de la table, sur une seule couche. On cherche la carte visible sous le doigt, avec de la
- * marge autour : viser un peu à côté prend la carte la plus proche au lieu d'une autre.
- */
-@Composable
-private fun HandGestures(
-    enabled: Boolean, view: GinView, hand: List<Int>, held: Held?,
-    onHold: (Held?) -> Unit, onOrder: (List<Int>) -> Unit, onTap: (Int) -> Unit, onTapPile: (stock: Boolean) -> Unit,
-    onDrawTo: (stock: Boolean, place: Int, at: Offset) -> Unit, onThrow: (Int, Offset) -> Unit, onDrop: (Int, Offset, Offset) -> Unit,
-) {
-    if (!enabled) return
-    // Le geste vit plus longtemps qu'une recomposition : on lit toujours la version à jour.
-    val v by rememberUpdatedState(view)
-    val cards by rememberUpdatedState(hand)
-    val hold by rememberUpdatedState(onHold)
-    val reorder by rememberUpdatedState(onOrder)
-    val tap by rememberUpdatedState(onTap)
-    val tapPile by rememberUpdatedState(onTapPile)
-    val drawTo by rememberUpdatedState(onDrawTo)
-    val throwAway by rememberUpdatedState(onThrow)
-    val drop by rememberUpdatedState(onDrop)
-    Box(
-        Modifier.fillMaxSize().zIndex(35f).pointerInput(Unit) {
-            awaitEachGesture {
-                val down = awaitFirstDown()
-                // L'échelle se lit à chaque geste. Retenue au démarrage, elle serait celle de l'écran encore vertical
-                // d'une partie reprise, et plus aucune carte ne répondrait après la rotation.
-                val unit = density
-                val p = down.position / unit
-                val index = cardAt(p, cards.size)
-                val stock = p.x < (STOCK.x + PILE_W + DISCARD.x) / 2
-                val onPile = index == null && p.x in STOCK.x - 14f..DISCARD.x + PILE_W + 14f && p.y in STOCK.y - 14f..STOCK.y + PILE_H + 14f &&
-                    (if (stock) v.canDraw else v.canTake)
-                if (index == null && !onPile) return@awaitEachGesture
-
-                val card = if (onPile) (if (stock) null else v.top) else cards[index!!]
-                // Le point de la carte tenu par le doigt ne bouge pas pendant le glissement.
-                val home = if (onPile) (if (stock) STOCK else DISCARD) else slot(index!!, cards.size).first
-                val grip = Offset((p.x - home.x).coerceIn(6f, HAND_W - 6f), (p.y - home.y).coerceIn(6f, HAND_H - 6f))
-                val start = awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
-                if (start == null) {
-                    if (currentEvent.changes.all { !it.pressed }) if (onPile) tapPile(stock) else card?.let(tap)
-                    return@awaitEachGesture
-                }
-                val h = Held(card, onPile, start.position / unit - grip)
-                hold(h)
-                drag(down.id) { change ->
-                    change.consume()
-                    h.at = change.position / unit - grip
-                    // Les voisines s'écartent pendant qu'on déplace la carte.
-                    if (!onPile && card != null && card in cards && h.at.y > THROW_Y) {
-                        val to = nearest(h.at.x, cards.size)
-                        if (cards.indexOf(card) != to) reorder((cards - card).toMutableList().apply { add(to, card) })
-                    }
-                }
-                when {
-                    onPile -> if (h.at.y > PULL_Y && (if (stock) v.canDraw else v.canTake)) {
-                        drawTo(stock, nearest(h.at.x, cards.size + 1), h.at)
-                    } else hold(null) // Relâchée trop tôt : elle reste sur sa pile.
-                    card != null && card in cards -> {
-                        if (h.at.y < THROW_Y && v.canDiscard && card != v.taken) throwAway(card, h.at)
-                        else drop(card, h.at, slot(cards.indexOf(card), cards.size).first)
-                    }
-                    else -> hold(null)
-                }
-            }
-        }
-    )
-}
-
-/** Agrandissement d'une carte tenue par le doigt. */
-private const val HELD_ZOOM = 1.06f
-
-/** Au-dessus de cette ligne, une carte de ma main lâchée est rejetée. */
-private const val THROW_Y = 196f
-
-/** Sous cette ligne, une carte tirée d'une pile est prise. */
-private const val PULL_Y = 176f
-
-/** Carte de ma main visible au point [p], ou la plus proche s'il est juste à côté. */
-private fun cardAt(p: Offset, count: Int): Int? {
-    if (count == 0) return null
-    /** Bord gauche de la carte [i] à la hauteur du doigt, en tenant compte de son inclinaison. */
-    fun left(i: Int): Float {
-        val (at, tilt) = slot(i, count)
-        return at.x + kotlin.math.tan(Math.toRadians(tilt.toDouble())).toFloat() * (at.y + HAND_H - p.y)
-    }
-    val margin = 26f
-    if (p.x < left(0) - margin || p.x > left(count - 1) + HAND_W + margin) return null
-    // Une carte recouvre la précédente : c'est la dernière dont le bord gauche est dépassé.
-    val i = (count - 1 downTo 0).firstOrNull { p.x >= left(it) } ?: 0
-    return i.takeIf { p.y > slot(i, count).first.y - margin }
-}
-
-private fun nearest(x: Float, count: Int) = (0 until count).minBy { abs(slot(it, count).first.x - x) }
-
-/** Contour électrique autour de chaque combinaison formée : halo, trait brillant et arc qui crépite. */
-@Composable
-private fun MeldGlow(groups: List<List<Int>>, hand: List<Int>, poses: Map<Int, Pose>, held: Held?) {
-    if (groups.isEmpty()) return
-    val time by rememberInfiniteTransition(label = "electrique").animateFloat(0f, 1f, infiniteRepeatable(tween(4_000, easing = LinearEasing)), label = "temps")
-    Canvas(Modifier.fillMaxSize().zIndex(26f)) {
-        val u = density
-        groups.forEachIndexed { g, cards ->
-            // Tant qu'une carte du groupe est au bout du doigt, on ne l'entoure pas.
-            if (held != null && held.card in cards) return@forEachIndexed
-            // Ni tant qu'elles rejoignent leur place : le contour s'allume quand le groupe est formé.
-            if (cards.any { c -> ((poses[c] ?: return@forEachIndexed).at.value - slot(hand.indexOf(c), hand.size).first).getDistance() > 30f }) return@forEachIndexed
-            val color = Palette.Combinaisons[g % Palette.Combinaisons.size]
-            val outline = Path()
-            for (card in cards) outline.op(outline, shape(card, hand, poses, u) ?: return@forEachIndexed, PathOperation.Union)
-            // Les cartes suivantes recouvrent la dernière du groupe : le contour ne suit que la partie visible.
-            val end = hand.indexOf(cards.last())
-            for (next in hand.drop(end + 1).take(2)) {
-                if (next != held?.card) shape(next, hand, poses, u)?.let { outline.op(outline, it, PathOperation.Difference) }
-            }
-            // Halo, puis tube lumineux.
-            drawPath(outline, color.copy(alpha = .16f), style = Stroke(17f * u, join = StrokeJoin.Round))
-            drawPath(outline, color.copy(alpha = .28f), style = Stroke(10f * u, join = StrokeJoin.Round))
-            drawPath(outline, color, style = Stroke(4.6f * u, join = StrokeJoin.Round))
-            drawPath(outline, Color.White.copy(alpha = .75f), style = Stroke(1.5f * u, join = StrokeJoin.Round))
-
-            // Arc électrique : le contour, secoué par un bruit qui change 14 fois par seconde.
-            val measure = PathMeasure().apply { setPath(outline, true) }
-            val length = measure.length
-            if (length <= 0f) return@forEachIndexed
-            val beat = (time * 56).toInt() + g * 100
-            val steps = (length / (9f * u)).toInt().coerceAtLeast(8)
-            val bolt = Path()
-            for (i in 0..steps) {
-                val d = length * (i % steps) / steps
-                val point = measure.getPosition(d)
-                val tangent = measure.getTangent(d)
-                val shake = jitter(i % steps, beat) * 5f * u
-                val q = Offset(point.x - tangent.y * shake, point.y + tangent.x * shake)
-                if (i == 0) bolt.moveTo(q.x, q.y) else bolt.lineTo(q.x, q.y)
-            }
-            drawPath(bolt, color.copy(alpha = .55f), style = Stroke(3f * u, join = StrokeJoin.Round))
-            drawPath(bolt, Color.White, style = Stroke(1.1f * u, join = StrokeJoin.Round))
-
-            // Reflet brillant qui court le long du contour.
-            val spark = Path()
-            val from = length * ((time * 2 + g * .3f) % 1f)
-            measure.getSegment(from, minOf(from + length * .12f, length), spark, true)
-            drawPath(spark, Color.White, style = Stroke(5f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        }
-    }
-}
-
-/** Contour d'une carte de ma main, à sa position du moment, en pixels. */
-private fun shape(card: Int, hand: List<Int>, poses: Map<Int, Pose>, u: Float): Path? {
-    val at = poses[card]?.at?.value ?: return null
-    val tilt = slot(hand.indexOf(card), hand.size).second
-    return Path().apply {
-        addRoundRect(RoundRect(at.x * u, at.y * u, (at.x + HAND_W) * u, (at.y + HAND_H) * u, CornerRadius(HAND_W * .13f * u)))
-        transform(Matrix().apply {
-            val px = (at.x + HAND_W / 2) * u
-            val py = (at.y + HAND_H) * u
-            translate(px, py)
-            rotateZ(tilt)
-            translate(-px, -py)
-        })
-    }
-}
-
-/** Bruit entre -1 et 1, toujours le même pour un point et un instant donnés. */
-private fun jitter(i: Int, beat: Int): Float {
-    var h = i * 374761393 + beat * 668265263
-    h = (h xor (h ushr 13)) * 1274126177
-    return ((h xor (h ushr 16)) and 0xFFFF) / 32767.5f - 1f
 }
 
 /** Couche des cartes posées à plat : légèrement couchées, dans la perspective de la table. */
@@ -632,50 +428,6 @@ private fun OpponentFlight(v: GinView) {
     }.zIndex(20f)
     val card = v.eventCard
     if (card != null) CardFace(card, m) else CardBack(m)
-}
-
-@Composable
-private fun HandCard(
-    card: Int, index: Int, count: Int, pose: Pose, held: Held?, selected: Boolean, fresh: Boolean,
-    /** La carte est en train d'être distribuée : trajet plus lent et plus régulier. */
-    served: Boolean,
-) {
-    val (place, tilt) = slot(index, count)
-    val target = if (selected) place - Offset(0f, 22f) else place
-    val angle by animateFloatAsState(if (pose.dealt && held == null) tilt else 0f, label = "inclinaison")
-
-    // Le retournement vit à part : ranger la main pendant qu'une carte arrive ne doit pas l'arrêter à mi-course.
-    LaunchedEffect(pose) {
-        if (pose.flip.value > 0f) {
-            if (served) delay(140)
-            pose.flip.animateTo(0f, tween(if (served) 260 else 300))
-        }
-    }
-    LaunchedEffect(target) {
-        if (!pose.dealt) {
-            pose.dealt = true
-            if (served) {
-                pose.at.animateTo(target, tween(400))
-                return@LaunchedEffect
-            }
-        }
-        pose.at.animateTo(target, spring(dampingRatio = .82f, stiffness = Spring.StiffnessMediumLow))
-    }
-
-    val m = Modifier.zIndex(if (held != null) 30f else if (pose.dealt) 1f + index * .1f else 12f - index * .1f)
-        .offset { (held?.at ?: pose.at.value).toPixels(density) }
-        .size(HAND_W.dp, HAND_H.dp)
-        .graphicsLayer {
-            transformOrigin = TransformOrigin(.5f, 1f)
-            rotationZ = angle
-            rotationY = pose.flip.value
-            cameraDistance = 16f * density
-            val lift = if (held != null) HELD_ZOOM else 1f
-            scaleX = lift
-            scaleY = lift
-        }
-    if (pose.flip.value > 90f) CardBack(m)
-    else CardFace(card, m, border = if (selected || held != null) Palette.Or else if (fresh) Color(0xFF1FA8FF) else null)
 }
 
 private fun sortByMelds(hand: List<Int>): List<Int> = Melds.best(hand).let { a -> a.melds.flatten() + a.rest.sortedBy { it.rank } }
@@ -791,6 +543,11 @@ fun PlayerPlate(name: String, avatar: String, score: Int, target: Int, active: B
 internal fun BoxScope.TableMenu(vm: AppViewModel, game: GameDef, onClose: () -> Unit, onLeave: () -> Unit) {
     val sound by vm.effects.sound.collectAsState()
     val vibration by vm.effects.vibration.collectAsState()
+    // Mon chrono m'attend pendant que je lis.
+    DisposableEffect(vm) {
+        vm.menuOpen(true)
+        onDispose { vm.menuOpen(false) }
+    }
     Box(Modifier.fillMaxSize().zIndex(50f).background(Color(0x99061524)).clickable(onClick = onClose))
     Row(
         Modifier.align(Alignment.Center).zIndex(51f).size(640.dp, 330.dp).clip(RoundedCornerShape(24.dp)).background(Palette.Panneau)

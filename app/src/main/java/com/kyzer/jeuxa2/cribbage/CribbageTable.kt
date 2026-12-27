@@ -13,6 +13,8 @@ import com.kyzer.jeuxa2.scene.Cue
 import com.kyzer.jeuxa2.scene.End
 import com.kyzer.jeuxa2.scene.EndLine
 import com.kyzer.jeuxa2.scene.From
+import com.kyzer.jeuxa2.scene.HAND
+import com.kyzer.jeuxa2.scene.Hand
 import com.kyzer.jeuxa2.scene.Ink
 import com.kyzer.jeuxa2.scene.Layout
 import com.kyzer.jeuxa2.scene.Look
@@ -39,7 +41,12 @@ import com.kyzer.jeuxa2.ginrami.rank
 object CribbageTable : Layout {
     override val def get() = CribbageDef
     private val DECK = From(183f, 181f, 58f)
-    private val SEAT = From(56f, 90f, 24f)
+
+    /** La main de l'autre : ses cartes en partent et y reviennent. */
+    private val SEAT = From(590f, 217f, 25f)
+    private const val CRIB_X = 675f
+    private val BY_RANK = compareBy<Int>({ it.rank }, { it })
+    private val BY_SUIT = compareBy<Int>({ it / 13 }, { it.rank })
     private const val BOARD_Y = 1.32f
     private const val WOOD = .16f
 
@@ -57,7 +64,7 @@ object CribbageTable : Layout {
     override fun table(view: JSONObject, pick: Pick, opponent: String): Table {
         val c = Common(view)
         val cut = view.getInt("cut")
-        val hand = view.list("hand").sortedWith(compareBy({ it.rank }, { it }))
+        val all = view.list("hand")
         val played = view.list("played")
         val by = view.list("by")
         val from = view.getInt("from")
@@ -68,6 +75,10 @@ object CribbageTable : Layout {
         val dealer = c.opp == c.starter
         val throwing = c.playing && cut < 0 && waiting[c.me] == 1
         val laying = c.playing && cut >= 0 && c.turn == c.me
+
+        // Cartes glissées sur le crib, pas encore écartées.
+        val aside = if (throwing) placed(pick, all) else emptyList()
+        val hand = all - aside.toSet()
         val chosen = hand.filter { "c$it" in pick.ids && (throwing || laying && sum + it.points <= 31) }
         val sprites = mutableListOf<Sprite>()
         val marks = mutableListOf<Mark>()
@@ -88,28 +99,33 @@ object CribbageTable : Layout {
         marks += Mark.Text(if (cut >= 0) "Retournée" else "Pioche", 190f, 234f, 11f)
         val crib = view.getInt("cribCount")
         for (i in 0 until crib) sprites += Sprite("crib$i", Look.Back(Backdrop.CRIBBAGE), 675f - i * 1.6f, 181f + i * 1.4f, 58f, z = 8 - i, from = if (c.eventType == "crib" && c.eventMine) From(424f, 320f, 80f) else SEAT, delay = i % 2 * 90)
+        aside.forEachIndexed { i, id -> sprites += Sprite("c$id", Look.Playing(id), CRIB_X - 8 + i * 16, 178f, 58f, (i * 2 - 1) * 4f, z = 12 + i, edge = Ink.OR, tap = true, drag = true, hold = true) }
         if (crib == 0) marks += Mark.Spot(646f, 140f, 58f, 82f)
         marks += Mark.Text(if (dealer) "Ton crib" else "Crib de $opponent", 675f, 234f, 11f)
 
         // Cartes jouées : la série en cours au milieu, les précédentes à gauche, estompées.
         played.take(from).forEachIndexed { i, id -> sprites += Sprite("c$id", Look.Playing(id), 262f + i * 12f, 186f, 36f, z = 10 + i, dim = true, from = SEAT) }
-        val gap = step(run.size, 66f, 230f, 42f)
+        val gap = step(run.size, 66f, if (from > 0) 200f else 230f, 42f)
         val left = if (from > 0) 392f else 340f
         run.forEachIndexed { i, id ->
             sprites += Sprite("c$id", Look.Playing(id), left + i * gap, if (by[from + i] == c.me) 188f else 176f, 66f, (i % 3 - 1) * 4f, z = 20 + i, from = if (by[from + i] == c.me) null else SEAT)
         }
-        if (cut >= 0 && c.playing) marks += Mark.Dial(590f, 182f, 30f, "$sum", "sur 31", sum / 31f)
+        if (cut >= 0 && c.playing) marks += Mark.Dial(590f, 160f, 28f, "$sum", "sur 31", sum / 31f)
 
-        // Ma main
-        val wide = step(hand.size, 84f, 560f, if (hand.size > 4) 88f else 106f)
-        hand.forEachIndexed { i, id ->
-            val o = i - (hand.size - 1) / 2f
-            val ok = throwing || laying && sum + id.points <= 31
-            val x = 424f + o * wide
-            val on = id in chosen
-            sprites += Sprite("c$id", Look.Playing(id), x, 326f + o * o * .6f - if (on) 12 else 0, 84f, o * 1.4f, 40 + i, edge = if (on) Ink.OR else 0, dim = laying && !ok, delay = if (c.dealing) i * 160 else 0, from = DECK, tap = ok, drag = ok && laying)
-            if (laying && ok) Score.peg(run + id).sumOf { it.points }.let { pts -> if (pts > 0) marks += Mark.Chip("+$pts", x, 262f - if (on) 12 else 0, 13f, if (on) Ink.ORANGE else Ink.SAPIN) }
+        // La main de l'autre, sous le compteur
+        val oppHand = view.getInt("oppHand")
+        for (i in 0 until oppHand) {
+            val o = i - (oppHand - 1) / 2f
+            sprites += Sprite("o$i", Look.Back(Backdrop.CRIBBAGE), SEAT.x + o * 8, SEAT.y, SEAT.w, o * 3f, 10 + i, from = DECK, delay = if (c.dealing) i * 160 + 80 else 0)
         }
+
+        // Ma main : les points que rapporterait chaque carte sont écrits au-dessus.
+        val playable = hand.filter { throwing || laying && sum + it.points <= 31 }
+        val mine = Hand(
+            hand, Look.Back(Backdrop.CRIBBAGE), DECK, listOf(BY_RANK, BY_SUIT), raised = chosen.toSet(), dim = if (laying) (hand - playable.toSet()).toSet() else emptySet(),
+            tags = if (!laying) emptyMap() else playable.associateWith { id -> Score.peg(run + id).sumOf { it.points } }.filterValues { it > 0 }.mapValues { "+${it.value}" },
+            pace = 160,
+        ) { Look.Playing(it) }
 
         val one = chosen.singleOrNull()?.takeIf { laying }
         val gain = one?.let { Score.peg(run + it) }.orEmpty()
@@ -117,9 +133,14 @@ object CribbageTable : Layout {
         fun seat(p: Int, cards: Int) = Seat(c.scores[p], "/ ${c.target}", plural(cards, "carte") + if ((p == c.starter)) "" else ", donne", c.playing && if (cut < 0) waiting[p] == 1 else c.turn == p)
         val why = e.optJSONArray("why")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty()
         return Table(
-            Backdrop.CRIBBAGE, sprites, marks, if (laying) listOf(Zone("tapis", 250f, 126f, 400f, 116f, tap = one != null)) else emptyList(), seat(c.opp, view.getInt("oppHand")), seat(c.me, hand.size),
+            Backdrop.CRIBBAGE, sprites, marks, when {
+                laying -> listOf(Zone("tapis", 235f, 126f, 400f, 116f, tap = one != null))
+                throwing -> listOf(Zone("crib", CRIB_X - 36, 128f, 72f, 116f, tap = chosen.isNotEmpty()))
+                else -> emptyList()
+            },
+            seat(c.opp, oppHand), seat(c.me, all.size),
             prompt = when {
-                throwing -> if (chosen.size == 2) "Écarte ces deux cartes" else "Choisis 2 cartes pour le crib"
+                throwing -> if (chosen.size + aside.size == 2) "Écarte ces deux cartes" else "Choisis 2 cartes pour le crib"
                 c.playing && cut < 0 -> "$opponent choisit ses cartes"
                 one != null -> gain.joinToString(", ") { it.text }.ifEmpty { "Total ${sum + one.points}" }
                 laying -> "Joue une carte"
@@ -136,10 +157,11 @@ object CribbageTable : Layout {
                 else -> null
             },
             acts = when {
-                throwing && chosen.isNotEmpty() -> listOf(Act("crib", "Écarter", Shade.EMERAUDE, "${chosen.size} sur 2", chosen.size == 2))
+                throwing && chosen.size + aside.size > 0 -> (chosen.size + aside.size).let { n -> listOf(Act("crib", "Écarter", Shade.EMERAUDE, "$n sur 2", n == 2)) }
                 one != null -> listOf(Act("card", "Jouer", Shade.EMERAUDE, gain.sumOf { it.points }.let { if (it > 0) "+$it" else "total ${sum + one.points}" }))
                 else -> emptyList()
             },
+            hand = mine,
             banner = if (pts >= 2) "+$pts" else null,
             cue = if (pts >= 2) Cue.KNOCK else Cue.CARD,
             intro = if (c.dealing) 1300 else 0,
@@ -164,24 +186,52 @@ object CribbageTable : Layout {
         )
     }
 
+    /** Cartes déjà glissées sur le crib. */
+    private fun placed(pick: Pick, hand: List<Int>) = pick.draft.firstOrNull().orEmpty().keys.filter { it in hand }
+
+    /** Le choix avec [cards] sur le crib : à deux, elles partent. */
+    private fun aside(c: Common, pick: Pick, cards: List<Int>) =
+        if (cards.size == 2) Next(Pick(), send(c, "crib") { put("c", cards.json()) }) else Next(pick.copy(ids = pick.ids - cards.map { "c$it" }.toSet(), draft = listOf(cards.associateWith { 0 })))
+
     override fun tap(view: JSONObject, pick: Pick, id: String): Next {
+        val c = Common(view)
+        val all = view.list("hand")
         if (view.getInt("cut") < 0) {
-            val left = pick.ids.filter { k -> view.list("hand").any { "c$it" == k } }
-            // Une troisième carte remplace la plus ancienne.
-            return Next(pick.copy(ids = if (id in left) left - id else (left + id).takeLast(2)))
+            val aside = placed(pick, all)
+            val left = pick.ids.filter { k -> (all - aside.toSet()).any { "c$it" == k } }
+            return when {
+                id == "crib" -> aside(c, pick, (aside + left.map { it.drop(1).toInt() }).take(2))
+                // Une carte du crib retourne dans la main.
+                aside.any { "c$it" == id } -> Next(pick.copy(draft = listOf(aside.filter { "c$it" != id }.associateWith { 0 })))
+                // Une carte de trop remplace la plus ancienne.
+                else -> Next(pick.copy(ids = if (id in left) left - id else (left + id).takeLast(2 - aside.size)))
+            }
         }
         return if (id == "tapis" || pick.ids == listOf(id)) press(view, pick, "card") else Next(pick.only(id))
     }
 
-    override fun drop(view: JSONObject, pick: Pick, id: String, zone: String?) =
-        if (zone == "tapis") press(view, pick.copy(ids = listOf(id)), "card") else Next(pick)
+    override fun drop(view: JSONObject, pick: Pick, id: String, zone: String?): Next {
+        val c = Common(view)
+        val all = view.list("hand")
+        val card = id.drop(1).toIntOrNull()?.takeIf { it in all } ?: return Next(pick)
+        val aside = placed(pick, all)
+        return when {
+            zone == "tapis" -> press(view, pick.copy(ids = listOf(id)), "card")
+            zone == "crib" && view.getInt("cut") < 0 -> aside(c, pick, (aside - card + card).take(2))
+            zone == HAND && card in aside -> Next(pick.copy(draft = listOf((aside - card).associateWith { 0 })), into = true)
+            else -> Next(pick)
+        }
+    }
 
     override fun press(view: JSONObject, pick: Pick, act: String): Next {
         val c = Common(view)
-        val cards = pick.ids.mapNotNull { it.drop(1).toIntOrNull() }.filter { it in view.list("hand") }
+        val all = view.list("hand")
+        val cards = pick.ids.mapNotNull { it.drop(1).toIntOrNull() }.filter { it in all }
+        val crib = (placed(pick, all) + cards).distinct()
         return when {
-            act == "crib" && cards.size == 2 -> Next(pick.none(), send(c, "crib") { put("c", cards.json()) })
-            act == "card" && cards.size == 1 -> Next(pick.none(), send(c, "card") { put("c", cards[0]) })
+            act == "crib" && crib.size == 2 -> aside(c, pick, crib)
+            // Au-delà de 31, la carte ne se joue pas.
+            act == "card" && cards.size == 1 && c.turn == c.me && view.list("played").drop(view.getInt("from")).sumOf { it.points } + cards[0].points <= 31 -> Next(pick.none(), send(c, "card") { put("c", cards[0]) })
             else -> Next(pick)
         }
     }

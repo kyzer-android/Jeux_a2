@@ -34,6 +34,7 @@ import com.kyzer.jeuxa2.net.SoloSession
 import com.kyzer.jeuxa2.net.VoiceCall
 import com.kyzer.jeuxa2.net.VoiceState
 import com.kyzer.jeuxa2.net.VoiceStep
+import com.kyzer.jeuxa2.scene.Arrival
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -271,6 +272,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         checkUpdate()
     }
 
+    // ------------------------------------------------------------ Arrivée du plateau
+
+    private var arrived: String? = null
+    private var lastArrival: Arrival? = null
+
+    /** Comment le plateau arrive dans la partie [match], jamais deux fois de suite pareil ; null s'il est déjà en place. */
+    fun arrivalFor(match: String): Arrival? {
+        if (match == arrived) return null
+        arrived = match
+        return Arrival.entries.filter { it != lastArrival }.random().also { lastArrival = it }
+    }
+
     // ------------------------------------------------------------ Invitations sur le Wi-Fi
 
     private val manual = mutableListOf<LanPlayer>()
@@ -465,8 +478,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         current?.act(action)
     }
 
+    /** Le menu de la table s'ouvre ou se ferme. */
+    fun menuOpen(open: Boolean) {
+        current?.setMenu(open)
+    }
+
     private fun closeSession() {
         generation++
+        arrived = null
         call.stop()
         canTalk.value = false
         current?.stop()

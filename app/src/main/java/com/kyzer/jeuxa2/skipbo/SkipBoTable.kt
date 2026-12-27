@@ -12,7 +12,9 @@ import com.kyzer.jeuxa2.scene.Camera
 import com.kyzer.jeuxa2.scene.Cue
 import com.kyzer.jeuxa2.scene.End
 import com.kyzer.jeuxa2.scene.EndLine
+import com.kyzer.jeuxa2.scene.Fan
 import com.kyzer.jeuxa2.scene.From
+import com.kyzer.jeuxa2.scene.Hand
 import com.kyzer.jeuxa2.scene.Ink
 import com.kyzer.jeuxa2.scene.Layout
 import com.kyzer.jeuxa2.scene.Look
@@ -43,6 +45,7 @@ object SkipBoTable : Layout {
     private const val STEP = .35f
     private val DECK = From(180f, 155f, 60f)
     private val SEAT = From(610f, 58f, 30f)
+    private val BY_NUMBER = compareBy<Int>({ if (it.isWild) 13 else it.value }, { it })
 
     private fun face(card: Int) = Look.Number(card.value, card.isWild)
 
@@ -113,11 +116,6 @@ object SkipBoTable : Layout {
             if (chosen == null && c.myTurn && homes(piles, tops[c.me]).isNotEmpty()) marks += Mark.Halo(127f, 255.5f, 80f, 113f, Ink.VERT)
             marks += Mark.Chip("${stocks[c.me]}", 167f, 372f, 15f, Ink.ORANGE)
         }
-        val fresh = hand.filter { it != last }
-        hand.forEachIndexed { i, id ->
-            val o = i - (hand.size - 1) / 2f
-            sprites += card(id, 340f + o * 47, 318f + o * o * 1.2f, 74f, 30 + i, o * 2.4f, live = c.myTurn, delay = if (c.dealing) 200 + i * 120 else fresh.indexOf(id) * 60, from = DECK)
-        }
         marks += Mark.Text("Tes défausses", 606f, 258f, 11f)
         mine.forEachIndexed { i, cards ->
             val x = 512f + i * 62
@@ -151,6 +149,9 @@ object SkipBoTable : Layout {
             },
             acts = if (c.myTurn && hand.isEmpty()) listOf(Act("pass", "Passer", Shade.AZUR))
             else if (first != null) listOf(Act("play", "Jouer", Shade.EMERAUDE, if (piles[first].isEmpty()) "nouvelle pile" else "sur le ${piles[first].size}")) else emptyList(),
+            hand = Hand(
+                hand, Look.Back(Backdrop.SKIPBO), DECK, listOf(BY_NUMBER), Fan(346f), raised = setOfNotNull(chosen?.takeIf { it in hand }), pace = 160, look = ::face,
+            ),
             banner = if (c.eventType == "play" && c.event.getBoolean("full")) "Pile terminée !" else null,
             intro = if (c.dealing) 1100 else 0,
             end = c.result?.let { r ->

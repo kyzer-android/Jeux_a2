@@ -9,3 +9,4 @@ local.properties
 # Configuration Firebase : passe par un secret GitHub
 google-services.json
 .env
+__pycache__/

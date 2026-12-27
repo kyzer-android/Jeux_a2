@@ -1,5 +1,6 @@
 package com.kyzer.jeuxa2.ui
 
+import android.content.res.Configuration
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,6 +49,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -75,10 +77,15 @@ import java.util.Date
 
 // ---------------------------------------------------------------- Mise en page commune, dans les deux sens
 
+/** Le décor de l'accueil existe en deux cadrages, un par sens du téléphone. */
+@Composable
+private fun welcomeDecor() =
+    if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) R.drawable.accueil_large else R.drawable.accueil
+
 /** Page de menu : une colonne en portrait, deux en paysage si [side] est fourni. */
 @Composable
 fun Page(side: (@Composable ColumnScope.() -> Unit)? = null, main: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize()) {
-    Image(painterResource(R.drawable.paysage), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    Image(painterResource(welcomeDecor()), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
         val wide = maxWidth > 620.dp
         val gap = Arrangement.spacedBy(14.dp)

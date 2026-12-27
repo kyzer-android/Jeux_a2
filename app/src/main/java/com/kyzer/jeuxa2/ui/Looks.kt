@@ -82,17 +82,6 @@ val Art.res: Int
         Art.DE6 -> R.drawable.pion_de6
     }
 
-val Backdrop.res: Int
-    get() = when (this) {
-        Backdrop.AWALE -> R.drawable.plateau_awale
-        Backdrop.OTHELLO -> R.drawable.plateau_othello
-        Backdrop.BACKGAMMON -> R.drawable.plateau_backgammon
-        Backdrop.JAIPUR -> R.drawable.plateau_jaipur
-        Backdrop.SKIPBO -> R.drawable.plateau_skipbo
-        Backdrop.PHASE10 -> R.drawable.plateau_phase10
-        Backdrop.CRIBBAGE -> R.drawable.plateau_cribbage
-    }
-
 /** Teinte du dos des cartes de chaque jeu. */
 private fun backColors(b: Backdrop) = when (b) {
     Backdrop.JAIPUR -> listOf(Color(0xFFF2B04A), Color(0xFFC2543A), Color(0xFF7A2436))

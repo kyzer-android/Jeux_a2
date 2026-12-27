@@ -12,7 +12,9 @@ import com.kyzer.jeuxa2.scene.Camera
 import com.kyzer.jeuxa2.scene.Cue
 import com.kyzer.jeuxa2.scene.End
 import com.kyzer.jeuxa2.scene.EndLine
+import com.kyzer.jeuxa2.scene.Fan
 import com.kyzer.jeuxa2.scene.From
+import com.kyzer.jeuxa2.scene.Hand
 import com.kyzer.jeuxa2.scene.Ink
 import com.kyzer.jeuxa2.scene.Layout
 import com.kyzer.jeuxa2.scene.Look
@@ -29,22 +31,24 @@ import com.kyzer.jeuxa2.scene.matchTitle
 import com.kyzer.jeuxa2.scene.plural
 import com.kyzer.jeuxa2.scene.said
 import com.kyzer.jeuxa2.scene.send
-import com.kyzer.jeuxa2.scene.step
 import com.kyzer.jeuxa2.scene.waitingText
 import com.kyzer.jeuxa2.scene.won
 import org.json.JSONObject
 
 object JaipurTable : Layout {
     override val def get() = JaipurDef
-    private val DECK = From(634f, 137f, 64f)
-    private val SEAT = From(52f, 90f, 22f)
-    private const val HAND_Y = 324f
+    private const val DECK_X = 594f
+    private val DECK = From(DECK_X, 137f, 64f)
+
+    /** La main de l'autre : ses cartes en partent et y reviennent. */
+    private val SEAT = From(672f, 139f, 28f)
+    private val BY_KIND = compareBy<Int>({ it.kind }, { it })
 
     /** Sélection lue dans [pick] : cartes du marché, puis cartes données. */
     private class Choice(view: JSONObject, pick: Pick) {
         private val ids = pick.ids.mapNotNull { it.drop(1).toIntOrNull() }
         val market = view.list("market")
-        val hand = view.list("hand").sortedWith(compareBy({ it.kind }, { it }))
+        val hand = view.list("hand")
         val herd = view.list("herd")
         val take = market.filter { it in ids && it.kind != CHAMEAU }
         val camels = market.any { it in ids && it.kind == CHAMEAU }
@@ -75,19 +79,19 @@ object JaipurTable : Layout {
             else marks += Mark.Spot(x - 18, 32f, 36f, 36f)
         }
         // La pioche et le marché
-        for (i in 0 until minOf(3, (deck + 7) / 8)) sprites += Sprite("pioche$i", Look.Back(Backdrop.JAIPUR), 634f - i * 1.4f, 137f + i * 1.6f, 64f, z = 3 - i)
-        marks += Mark.Chip("$deck", 634f, 186f, 13f)
+        for (i in 0 until minOf(3, (deck + 7) / 8)) sprites += Sprite("pioche$i", Look.Back(Backdrop.JAIPUR), DECK_X - i * 1.4f, 137f + i * 1.6f, 64f, z = 3 - i)
+        marks += Mark.Chip("$deck", DECK_X, 186f, 13f)
         t.market.forEachIndexed { i, id ->
             val on = "c$id" in pick.ids && c.myTurn
             sprites += card(id, 201f + i * 76, if (on) 131f else 137f, 66f, 10 + i, on = on, delay = if (c.dealing) 700 + i * 90 else 0)
         }
-        // Ma main, rangée par marchandise, et mes chameaux
-        val gap = step(t.hand.size, 80f, 470f, 70f)
-        t.hand.forEachIndexed { i, id ->
-            val o = i - (t.hand.size - 1) / 2f
-            val on = id in t.give
-            sprites += card(id, 350f + o * gap, HAND_Y + o * o * .5f - if (on) 14 else 0, 80f, 30 + i, o * 1.2f, on, delay = if (c.dealing) i * 110 else 0)
+        // La main de l'autre
+        val opp = view.getInt("oppHand")
+        for (i in 0 until opp) {
+            val o = i - (opp - 1) / 2f
+            sprites += Sprite("o$i", Look.Back(Backdrop.JAIPUR), SEAT.x + o * 6, SEAT.y, SEAT.w, o * 3f, 10 + i, from = DECK, delay = if (c.dealing) i * 110 + 55 else 0)
         }
+        // Mes chameaux, à côté de ma main
         t.herd.forEachIndexed { i, id ->
             val on = id in t.give
             val shift = minOf(9f, 60f / maxOf(1, t.herd.size))
@@ -96,7 +100,7 @@ object JaipurTable : Layout {
         if (t.herd.isEmpty()) marks += Mark.Spot(615f, 278f, 62f, 88f) else marks += Mark.Chip("×${t.herd.size}", 662f, 375f, 14f)
 
         // Ce que l'autre vient de prendre part vers lui ; ce qui est vendu part vers les jetons.
-        val seen = sprites.map { it.key }.toSet()
+        val seen = (sprites.map { it.key } + t.hand.map { "c$it" }).toSet()
         fun ghosts(ids: List<Int>, x: Float, y: Float) = ids.filter { "c$it" !in seen }.forEachIndexed { i, id ->
             sprites += Sprite("c$id", Look.Ware(id.kind), x, y, 24f, z = 80 + i, alpha = 0f, delay = i * 90, from = SEAT)
         }
@@ -110,7 +114,6 @@ object JaipurTable : Layout {
 
         val won = view.list("won")
         val extra = view.list("extraCount")
-        val opp = view.getInt("oppHand")
         val why = if (t.take.isEmpty()) null else Trade.why(t.market, t.hand, t.herd, t.take, t.give)
         val sell = t.sellKind
         val sellPoints = sell?.let { tokens[it].take(t.give.size).sum() } ?: 0
@@ -146,6 +149,7 @@ object JaipurTable : Layout {
                 else -> null
             },
             acts = acts,
+            hand = Hand(t.hand, Look.Back(Backdrop.JAIPUR), DECK, listOf(BY_KIND), Fan(356f), raised = t.give.toSet(), pace = 110) { Look.Ware(it.kind) },
             banner = if (c.eventType == "sell") "+${e.getInt("gain")}" + if (e.getBoolean("bonus")) " et un bonus" else "" else null,
             cue = if (c.eventType == "sell") Cue.KNOCK else Cue.CARD,
             intro = if (c.dealing) 1300 else 0,

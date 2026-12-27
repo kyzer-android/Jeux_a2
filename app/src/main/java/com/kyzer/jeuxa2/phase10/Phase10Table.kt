@@ -8,18 +8,18 @@ import com.kyzer.jeuxa2.core.lists
 import com.kyzer.jeuxa2.scene.Act
 import com.kyzer.jeuxa2.scene.Art
 import com.kyzer.jeuxa2.scene.Backdrop
-import com.kyzer.jeuxa2.scene.Camera
 import com.kyzer.jeuxa2.scene.Cue
 import com.kyzer.jeuxa2.scene.End
 import com.kyzer.jeuxa2.scene.EndLine
 import com.kyzer.jeuxa2.scene.From
+import com.kyzer.jeuxa2.scene.HAND
+import com.kyzer.jeuxa2.scene.Hand
 import com.kyzer.jeuxa2.scene.Ink
 import com.kyzer.jeuxa2.scene.Layout
 import com.kyzer.jeuxa2.scene.Look
 import com.kyzer.jeuxa2.scene.Mark
 import com.kyzer.jeuxa2.scene.Next
 import com.kyzer.jeuxa2.scene.Pick
-import com.kyzer.jeuxa2.scene.Pt
 import com.kyzer.jeuxa2.scene.Seat
 import com.kyzer.jeuxa2.scene.Shade
 import com.kyzer.jeuxa2.scene.Sprite
@@ -29,15 +29,26 @@ import com.kyzer.jeuxa2.scene.matchTitle
 import com.kyzer.jeuxa2.scene.plural
 import com.kyzer.jeuxa2.scene.said
 import com.kyzer.jeuxa2.scene.send
-import com.kyzer.jeuxa2.scene.step
 import com.kyzer.jeuxa2.scene.waitingText
 import com.kyzer.jeuxa2.scene.won
 import org.json.JSONObject
 
 object Phase10Table : Layout {
     override val def get() = Phase10Def
-    private val DECK = From(590f, 170f, 60f)
-    private val SEAT = From(56f, 90f, 24f)
+    private const val STOCK_X = 607f
+    private const val DISCARD_X = 681f
+    private const val PILE_Y = 158f
+    private const val PILE_W = 66f
+    private val DECK = From(STOCK_X, PILE_Y, PILE_W)
+    private val DISCARD = From(DISCARD_X, PILE_Y, PILE_W)
+
+    /** La main de l'autre : ses cartes en partent et y reviennent. */
+    private val SEAT = From(643f, 62f, 34f)
+    private const val LEFT = 136f
+    private const val ROOM = 424f
+
+    private val BY_NUMBER = compareBy<Int>({ if (it.isSkip) 14 else if (it.isWild) 13 else it.value }, { it.hue }, { it })
+    private val BY_COLOR = compareBy<Int>({ if (it.isSkip) 5 else if (it.isWild) 4 else it.hue }, { it.value }, { it })
 
     /** Tout ce que la vue contient, rangé. */
     private class State(view: JSONObject, pick: Pick) {
@@ -46,20 +57,33 @@ object Phase10Table : Layout {
         val drawn = view.getBoolean("drawn")
         val phases = view.list("phases")
         val phase = phases[c.me]
+        val needs = Phases.ALL[phase - 1]
         val down = laid[c.me].isNotEmpty()
         val acting = c.myTurn && drawn
-        val hand = view.list("hand")
-        val chosen = if (!acting) emptyList() else hand.filter { "c$it" in pick.ids }
+        val all = view.list("hand")
 
-        /** La phase posable : avec les cartes choisies, ou proposée par l'app si rien n'est choisi. */
-        val ready = if (!acting || down) null else if (chosen.isEmpty()) Phases.find(hand, phase) else Phases.exact(chosen, phase)
-        val sorted: List<Int> = ready?.takeIf { chosen.isEmpty() }?.flatMap { it.cards }.orEmpty().let { first ->
-            val order = if (pick.sort == 0) compareBy<Int>({ if (it.isSkip) 14 else if (it.isWild) 13 else it.value }, { it.hue }, { it }) else compareBy({ if (it.isSkip) 5 else if (it.isWild) 4 else it.hue }, { it.value }, { it })
-            first + (hand - first.toSet()).sortedWith(order)
-        }
+        /** Cartes glissées dans chaque casier de ma phase, pas encore posées. */
+        val draft = List(needs.size) { i -> if (down || !c.playing) emptyMap() else pick.draft.getOrNull(i).orEmpty().filterKeys { it in all } }
+        val placed = draft.flatMap { it.keys }.toSet()
+        val hand = all - placed
+
+        // On prépare sa phase quand on veut ; pour le reste, il faut avoir pioché.
+        val chosen = if (!c.playing || !acting && down) null else pick.ids.firstOrNull()?.drop(1)?.toIntOrNull()?.takeIf { it in hand }
+
+        /** Mes casiers, une fois tous complets. */
+        val made = if (placed.isEmpty()) null else needs.indices.map { Draft.group(needs[it], draft[it]) }.takeIf { g -> g.all { it != null } }?.filterNotNull()
+
+        /** La phase posable : celle des casiers, ou celle que l'app trouve si je n'ai rien préparé. */
+        val ready = if (!acting || down) null else if (placed.isEmpty()) Phases.find(all, phase) else made
 
         /** Groupes où va la carte choisie : (joueur, groupe). */
-        val hits = chosen.singleOrNull()?.takeIf { down }?.let { card -> laid.flatMapIndexed { o, l -> l.indices.filter { l[it].fits(card) != 0 }.map { o to it } } }.orEmpty()
+        val hits = chosen?.takeIf { down }?.let { card -> laid.flatMapIndexed { o, l -> l.indices.filter { l[it].fits(card) != 0 }.map { o to it } } }.orEmpty()
+
+        /** Range [card] dans le casier [tray] ; null si elle n'y va pas. */
+        fun put(card: Int, tray: Int, at: Int?): List<Map<Int, Int>>? {
+            val now = Draft.add(needs[tray], draft[tray], card, at) ?: return null
+            return draft.mapIndexed { i, m -> if (i == tray) now else m - card }
+        }
     }
 
     override fun table(view: JSONObject, pick: Pick, opponent: String): Table {
@@ -73,95 +97,128 @@ object Phase10Table : Layout {
         val stock = view.getInt("stockCount")
         val oppHand = view.getInt("oppHand")
 
-        // Phases posées : celle de l'autre en haut, la mienne au milieu.
-        for (p in listOf(c.opp, c.me)) {
-            val y = if (p == c.me) 190f else 82f
-            val groups = s.laid[p]
-            val label = if (p == c.me) "Ta phase ${s.phases[p]}" else "$opponent, phase ${s.phases[p]}"
-            if (groups.isEmpty()) {
-                if (p == c.opp) {
-                    marks += Mark.Panel(140f, 32f, 370f, 82f)
-                    marks += Mark.Text(label, 325f, 58f, 12f, Ink.MIEL)
-                    marks += Mark.Text(Phases.text(s.phases[p]), 325f, 82f, 15f)
-                } else {
-                    marks += Mark.Spot(140f, 124f, 370f, 104f)
-                    marks += Mark.Text(label, 325f, 144f, 12f, Ink.MIEL)
-                    marks += Mark.Text(Phases.text(s.phase), 325f, 170f, 19f)
-                    val all = List(c.target) { Phase10Game.phase(c.target, it) }
-                    marks += Mark.Steps(325f, 204f, if (c.target == 5) 44f else 32f, all.map { "$it" }, c.scores[c.me])
-                }
-                continue
-            }
-            marks += Mark.Panel(140f, if (p == c.me) 126f else 32f, 370f, if (p == c.me) 100f else 84f)
-            marks += Mark.Text(label, 150f, if (p == c.me) 140f else 45f, 11f, Ink.MIEL, left = true)
-            // Les deux groupes se partagent la largeur, selon leur nombre de cartes.
-            val w = if (p == c.me) 46f else 40f
-            val room = 350f - (groups.size - 1) * 14 - groups.size * w
-            val gap = minOf(w + 3, room / maxOf(1, groups.sumOf { it.cards.size - 1 }))
-            var x = 150f
-            groups.forEachIndexed { g, group ->
-                val span = (group.cards.size - 1) * gap + w
-                group.cards.forEachIndexed { i, id ->
-                    sprites += Sprite("c$id", Look.Phase(id), x + w / 2 + i * gap, y, w, z = 10 + i, from = SEAT, delay = if (c.eventType == "lay" && (c.eventMine == (p == c.me))) i * 50 else 0)
-                }
-                val h = w * Look.CARD
-                if (p to g in s.hits) marks += Mark.Halo(x - 3, y - h / 2 - 3, span + 6, h + 6, Ink.VERT)
-                zones += Zone("g$p-$g", x - 6, y - h / 2 - 8, span + 12, h + 16, tap = p to g in s.hits)
-                x += span + 14
-            }
+        /** Partage la largeur entre les groupes, selon leur nombre de places : (gauche, largeur) de chacun. */
+        fun split(sizes: List<Int>): List<Pair<Float, Float>> {
+            if (sizes.size == 1) return listOf(LEFT to ROOM)
+            val first = ((ROOM - 10) * sizes[0] / sizes.sum()).coerceIn(150f, ROOM - 160f)
+            return listOf(LEFT to first, LEFT + first + 10 to ROOM - 10 - first)
         }
 
-        // Pioche et défausse
-        for (i in 0 until minOf(3, (stock + 15) / 16)) sprites += Sprite("pioche$i", Look.Back(Backdrop.PHASE10), 590f - i * 1.4f, 170f + i * 1.6f, 60f, z = 3 - i)
-        if (under >= 0) sprites += Sprite("c$under", Look.Phase(under), 670f, 170f, 60f, z = 4, from = SEAT)
-        if (top >= 0) sprites += Sprite("c$top", Look.Phase(top), 670f, 170f, 60f, z = 5, from = if (c.eventMine) null else SEAT) else marks += Mark.Spot(640f, 128f, 60f, 85f)
-        marks += Mark.Text("Pioche", 590f, 222f, 10.5f)
-        marks += Mark.Text("Défausse", 670f, 222f, 10.5f)
-        val choose = c.myTurn && !s.drawn
-        if (choose) {
-            marks += Mark.Halo(559f, 126.5f, 62f, 87f, Ink.VERT)
-            if (!top.isSkip) marks += Mark.Halo(639f, 126.5f, 62f, 87f, Ink.VERT)
-        } else if (s.chosen.size == 1) marks += Mark.Halo(639f, 126.5f, 62f, 87f, Ink.AMBRE)
-        zones += Zone("stock", 552f, 118f, 76f, 112f, tap = choose)
-        zones += Zone("defausse", 632f, 118f, 80f, 112f, tap = choose && !top.isSkip || s.chosen.size == 1)
-        for (i in 0 until oppHand) sprites += Sprite("o$i", Look.Back(Backdrop.PHASE10), 610f + (i - (oppHand - 1) / 2f) * 10, 68f, 30f, (i - (oppHand - 1) / 2f) * 2.5f, 10 + i, from = DECK, delay = if (c.dealing) i * 140 + 70 else 0)
+        fun title(g: Group) = Need(g.kind, g.cards.size).text
 
-        // Ma main
-        val hand = s.sorted
-        val gap = step(hand.size, 76f, 592f, 60f)
-        val offered = if (s.chosen.isEmpty()) s.ready?.flatMap { it.cards }.orEmpty() else emptyList()
-        val fresh = view.optInt("fresh", -1)
-        hand.forEachIndexed { i, id ->
-            val o = i - (hand.size - 1) / 2f
-            val on = id in s.chosen
+        /** Un groupe posé, dans son casier. */
+        fun group(p: Int, g: Int, box: Pair<Float, Float>, title: String) {
+            val group = s.laid[p][g]
+            val mine = p == c.me
+            val (x, w) = box
+            val y = if (mine) 156f else 77f
+            val cardW = if (mine) 54f else 36f
+            val gap = minOf(cardW + 4, (w - 18 - cardW) / maxOf(1, group.cards.size - 1))
+            val (up, tall) = if (mine) 108f to 92f else 42f to 62f
+            marks += Mark.Tray(x, up, w, tall, title, ok = mine, hot = p to g in s.hits)
+            group.cards.forEachIndexed { i, id ->
+                sprites += Sprite(
+                    "c$id", Look.Phase(id), x + 9 + cardW / 2 + i * gap, y, cardW, z = 10 + i, from = SEAT, delay = if (c.eventType == "lay" && c.eventMine == mine) i * 50 else 0,
+                    tag = if (id.isWild && group.kind == Kind.RUN) "${group.low + i}" else "",
+                )
+            }
+            // Deux moitiés : pour un joker, le côté où on le lâche choisit le bout de la suite.
+            for (side in 0..1) zones += Zone("g$p-$g-${side * 2 - 1}", x + side * w / 2, up - 4, w / 2, tall + 4, tap = p to g in s.hits)
+        }
+
+        // Ce que l'autre a posé, en haut
+        val his = s.laid[c.opp]
+        if (his.isEmpty()) {
+            marks += Mark.Panel(150f, 50f, 396f, 32f)
+            marks += Mark.Text("$opponent, phase ${s.phases[c.opp]} : ${Phases.text(s.phases[c.opp])}", 348f, 66f, 12.5f, Ink.CIEL)
+        } else split(his.map { it.cards.size }).forEachIndexed { g, box -> group(c.opp, g, box, (if (g == 0) "$opponent : " else "") + title(his[g])) }
+
+        // Ma phase, au milieu : posée, ou en préparation dans ses casiers
+        if (s.down) split(s.laid[c.me].map { it.cards.size }).forEachIndexed { g, box -> group(c.me, g, box, title(s.laid[c.me][g])) }
+        else {
+            val cells = s.needs.mapIndexed { i, need -> Draft.cells(need, s.draft[i]) }
+            split(cells.map { it.size }).forEachIndexed { t, (x, w) ->
+                val list = cells[t]
+                val ok = Draft.group(s.needs[t], s.draft[t]) != null
+                marks += Mark.Tray(x, 108f, w, 92f, s.needs[t].text + if (ok) " ✓" else "", ok, hot = s.chosen != null && !ok && s.put(s.chosen, t, null) != null)
+                val step = minOf(58f, (w - 10) / list.size)
+                val cardW = minOf(54f, step - 3)
+                val left = x + (w - step * list.size) / 2
+                list.forEachIndexed { i, cell ->
+                    val cx = left + step * (i + .5f)
+                    val number = if (cell.number > 0) "${cell.number}" else ""
+                    if (cell.card < 0) marks += Mark.Spot(cx - cardW / 2, 156f - cardW * .709f, cardW, cardW * Look.CARD, number)
+                    else sprites += Sprite(
+                        "c${cell.card}", Look.Phase(cell.card), cx, 156f, cardW, z = 10 + i, from = DECK, tap = true, drag = true, hold = true,
+                        tag = if (cell.card.isWild && s.needs[t].kind == Kind.RUN) number else "",
+                    )
+                    zones += Zone("d$t-$i", cx - step / 2, 100f, step, 104f, tap = s.chosen != null)
+                }
+                // De part et d'autre : pour prolonger une suite.
+                if (left - x > 2) zones += Zone("d$t--1", x, 100f, left - x, 104f, tap = s.chosen != null)
+                if (left - x > 2) zones += Zone("d$t-${list.size}", x + w - (left - x), 100f, left - x, 104f, tap = s.chosen != null)
+            }
+        }
+        val steps = List(c.target) { Phase10Game.phase(c.target, it) }
+        marks += Mark.Steps(348f, 222f, if (c.target == 5) 36f else 27f, steps.map { "$it" }, c.scores[c.me])
+
+        // Pioche et défausse. Le dessus de chaque pile se touche, ou se glisse dans la main.
+        val choose = c.myTurn && !s.drawn
+        for (i in 0 until minOf(3, (stock + 15) / 16)) sprites += Sprite(
+            "pioche$i", Look.Back(Backdrop.PHASE10), STOCK_X - i * 1.4f, PILE_Y + i * 1.6f, PILE_W, z = 3 - i, tap = i == 0 && choose, drag = i == 0 && choose, hold = i == 0,
+        )
+        if (under >= 0) sprites += Sprite("c$under", Look.Phase(under), DISCARD_X, PILE_Y, PILE_W, z = 4)
+        if (top >= 0) sprites += Sprite(
+            "c$top", Look.Phase(top), DISCARD_X, PILE_Y, PILE_W, z = 5, from = if (c.eventType == "discard" && !c.eventMine) SEAT else if (c.dealing) DECK else null,
+            tap = choose && !top.isSkip, drag = choose && !top.isSkip, hold = true,
+        ) else marks += Mark.Spot(DISCARD_X - 33, PILE_Y - 47, PILE_W, 94f)
+        marks += Mark.Text("Pioche", STOCK_X, 215f, 10.5f)
+        marks += Mark.Text("Défausse", DISCARD_X, 215f, 10.5f)
+        if (choose) {
+            marks += Mark.Halo(STOCK_X - 34, PILE_Y - 48, 68f, 96f, Ink.VERT)
+            if (!top.isSkip) marks += Mark.Halo(DISCARD_X - 34, PILE_Y - 48, 68f, 96f, Ink.VERT)
+        } else if (s.acting && s.chosen != null) marks += Mark.Halo(DISCARD_X - 34, PILE_Y - 48, 68f, 96f, Ink.AMBRE)
+        zones += Zone("stock", STOCK_X - 37, 104f, 73f, 118f, tap = choose)
+        zones += Zone("defausse", DISCARD_X - 37, 104f, 74f, 118f, tap = choose && !top.isSkip || s.acting && s.chosen != null)
+
+        val spread = minOf(11f, 110f / maxOf(1, oppHand - 1))
+        for (i in 0 until oppHand) {
+            val o = i - (oppHand - 1) / 2f
             sprites += Sprite(
-                "c$id", Look.Phase(id), 424f + o * gap, 322f + o * o * .5f - if (on) 14 else 0, 76f, o * 1.2f, 30 + i,
-                edge = if (on) Ink.OR else if (id in offered) Ink.CYAN else if (id == fresh) 0xFF1FA8FF else 0,
-                delay = if (c.dealing) i * 140 else 0, from = DECK, tap = s.acting, drag = s.acting,
+                "o$i", Look.Back(Backdrop.PHASE10), SEAT.x + o * spread, SEAT.y + o * o * .15f, SEAT.w, o * 2.6f, 10 + i,
+                from = if (c.eventType == "take") DISCARD else DECK, delay = if (c.dealing) i * 140 + 70 else 0,
             )
         }
+
+        // Ma main
+        val offered = if (s.placed.isEmpty()) s.ready?.flatMap { it.cards }.orEmpty().toSet() else emptySet()
+        val hand = Hand(
+            s.hand, Look.Back(Backdrop.PHASE10), DECK, listOf(BY_NUMBER, BY_COLOR), raised = setOfNotNull(s.chosen), marked = offered, fresh = view.optInt("fresh", -1),
+        ) { Look.Phase(it) }
+        val lacking = if (s.down || s.placed.isNotEmpty() || s.ready != null) 0 else maxOf(1, Phases.missing(s.all, s.phase))
 
         val fits = s.ready != null
         val acts = mutableListOf<Act>()
         if (s.hits.isNotEmpty()) acts += Act("hit", "Compléter", Shade.AZUR)
-        if (s.chosen.size == 1) acts += Act("discard", "Défausser", Shade.FEU, if (s.chosen[0].isSkip) "fait passer" else "fin du tour")
+        if (s.chosen != null && s.acting) acts += Act("discard", "Défausser", Shade.FEU, if (s.chosen.isSkip) "fait passer" else "fin du tour")
         if (fits) acts += Act("lay", "Poser", Shade.EMERAUDE, "la phase ${s.phase}")
         fun seat(p: Int, cards: Int) = Seat(c.scores[p], "/ ${c.target} phases", "${view.list("penalty")[p]} pén., ${plural(cards, "carte")}", c.playing && c.turn == p)
         val skipped = c.eventType == "discard" && c.event.getBoolean("skip")
         return Table(
-            Backdrop.PHASE10, sprites, marks, zones, seat(c.opp, oppHand), seat(c.me, hand.size),
+            Backdrop.PHASE10, sprites, marks, zones, seat(c.opp, oppHand), seat(c.me, s.all.size),
             prompt = when {
                 !c.myTurn -> waitingText(c, opponent)
                 !s.drawn -> "Pioche une carte"
-                fits && s.chosen.isEmpty() -> "Ta phase est prête !"
-                fits -> "Tu peux poser"
-                s.chosen.size > 1 -> "Ce n'est pas encore ta phase"
+                fits && s.placed.isEmpty() -> "Ta phase est prête !"
+                fits -> "Tu peux poser ta phase"
                 s.hits.isNotEmpty() -> "Complète ou défausse"
                 else -> "Défausse une carte"
             },
             note = when {
                 skipped -> if (c.eventMine) "$opponent passe son tour : rejoue" else "$opponent te fait passer ton tour"
-                s.acting && s.down && s.chosen.isEmpty() -> "Tu peux aussi compléter les groupes"
+                s.acting && s.down && s.chosen == null -> "Tu peux aussi compléter les groupes"
+                s.acting && lacking > 0 -> "Il te manque ${plural(lacking, "carte")} pour ta phase"
+                s.acting && s.placed.isNotEmpty() && !fits -> "Ta phase n'est pas complète"
                 c.dealing && top.isSkip -> "Une carte Passe : " + if (c.starter == c.me) "tu passes ton tour" else "$opponent passe son tour"
                 c.dealing -> if (c.starter == c.me) "Tu commences" else "$opponent commence"
                 c.eventType == "stock" && !c.eventMine -> "$opponent a pioché"
@@ -172,7 +229,9 @@ object Phase10Table : Layout {
                 else -> null
             },
             acts = acts,
-            tools = listOf(Act("sort", if (pick.sort == 0) "Par couleurs" else "Par numéros", Shade.AZUR)),
+            hand = hand,
+            // Préparer sa phase est possible à tout moment.
+            free = c.playing && !s.down,
             banner = if (skipped) "Passe !" else if (c.eventType == "lay") (if (c.eventMine) "Phase ${c.event.getInt("phase")} posée !" else "$opponent pose sa phase !") else null,
             cue = if (c.eventType == "lay" || skipped) Cue.KNOCK else Cue.CARD,
             intro = if (c.dealing) 1900 else 0,
@@ -200,34 +259,48 @@ object Phase10Table : Layout {
 
     override fun tap(view: JSONObject, pick: Pick, id: String): Next {
         val s = State(view, pick)
-        val card = s.chosen.singleOrNull()
+        val card = id.drop(1).toIntOrNull()
         return when {
-            id == "stock" -> Next(pick.none(), send(s.c, "stock"))
-            id == "defausse" -> if (!s.drawn) Next(pick.none(), send(s.c, "take")) else if (card != null) Next(pick.none(), send(s.c, "discard") { put("c", card) }) else Next(pick)
-            id.startsWith("g") -> card?.let { drop(view, pick, "c$it", id) } ?: Next(pick)
-            // Phase déjà posée : une carte à la fois. Sinon on peut en choisir plusieurs pour la composer soi-même.
-            s.down -> Next(pick.only(id))
-            else -> Next(pick.toggle(id))
+            id == "stock" || id == "pioche0" -> if (s.c.myTurn && !s.drawn) Next(pick.none(), send(s.c, "stock")) else Next(pick)
+            s.c.myTurn && !s.drawn && (id == "defausse" || id == "c${view.getInt("top")}") -> Next(pick.none(), send(s.c, "take"))
+            // Une carte choisie, puis l'endroit où elle va.
+            !id.startsWith("c") -> s.chosen?.let { drop(view, pick, "c$it", id) } ?: Next(pick)
+            // Une carte d'un casier retourne dans la main.
+            card in s.placed -> Next(pick.none().copy(draft = s.draft.map { it - card!! }))
+            card in s.hand -> Next(pick.only(id))
+            else -> Next(pick)
         }
     }
 
     override fun drop(view: JSONObject, pick: Pick, id: String, zone: String?): Next {
         val s = State(view, pick)
-        val card = id.drop(1).toIntOrNull()?.takeIf { it in s.hand && s.acting } ?: return Next(pick)
-        if (zone == "defausse") return Next(pick.none(), send(s.c, "discard") { put("c", card) })
-        if (zone?.startsWith("g") != true || !s.down) return Next(pick)
-        val (owner, group) = zone.drop(1).split("-").map { it.toInt() }
-        if (s.laid[owner][group].fits(card) == 0) return Next(pick)
-        return Next(pick.none(), send(s.c, "hit") { put("c", card).put("o", owner).put("g", group) })
+        if (zone == HAND) return when {
+            id == "pioche0" || id == "c${view.getInt("top")}" -> Next(pick.none(), send(s.c, if (id == "pioche0") "stock" else "take"), into = true)
+            else -> id.drop(1).toIntOrNull()?.takeIf { it in s.placed }?.let { card -> Next(pick.none().copy(draft = s.draft.map { it - card }), into = true) } ?: Next(pick)
+        }
+        val card = id.drop(1).toIntOrNull()?.takeIf { id.startsWith("c") && it in s.all } ?: return Next(pick)
+        val where = zone.orEmpty().drop(1).split("-", limit = 3)
+        return when {
+            zone == "defausse" && s.acting -> Next(pick.none().copy(draft = s.draft.map { it - card }), send(s.c, "discard") { put("c", card) })
+            zone?.matches(TRAY) == true && !s.down && s.c.playing -> s.put(card, where[0].toInt(), zone.substringAfter('-').toInt())?.let { Next(pick.none().copy(draft = it)) } ?: Next(pick)
+            zone?.matches(GROUP) == true && s.down && s.acting -> {
+                val (owner, group) = where.take(2).map { it.toInt() }
+                if (s.laid[owner][group].fits(card) == 0) Next(pick)
+                else Next(pick.none(), send(s.c, "hit") { put("c", card).put("o", owner).put("g", group).put("s", if (zone.endsWith("--1")) -1 else 1) })
+            }
+            else -> Next(pick)
+        }
     }
+
+    private val TRAY = Regex("d\\d--?\\d+")
+    private val GROUP = Regex("g\\d-\\d--?1")
 
     override fun press(view: JSONObject, pick: Pick, act: String): Next {
         val s = State(view, pick)
         return when (act) {
-            "sort" -> Next(pick.copy(sort = 1 - pick.sort))
-            "lay" -> s.ready?.let { g -> Next(pick.none(), send(s.c, "lay") { put("g", g.array()) }) } ?: Next(pick)
-            "discard" -> s.chosen.singleOrNull()?.let { card -> Next(pick.none(), send(s.c, "discard") { put("c", card) }) } ?: Next(pick)
-            "hit" -> s.hits.firstOrNull()?.let { (o, g) -> drop(view, pick, "c${s.chosen[0]}", "g$o-$g") } ?: Next(pick)
+            "lay" -> s.ready?.let { g -> Next(Pick(), send(s.c, "lay") { put("g", g.array()) }) } ?: Next(pick)
+            "discard" -> s.chosen?.let { drop(view, pick, "c$it", "defausse") } ?: Next(pick)
+            "hit" -> s.hits.firstOrNull()?.let { (o, g) -> drop(view, pick, "c${s.chosen}", "g$o-$g-1") } ?: Next(pick)
             else -> Next(pick)
         }
     }

@@ -140,6 +140,9 @@ class CribbageGame(target: Int = 121, random: Random = Random()) : RoundGame(tar
         endRound(winner, 0, if (steps.length() > 0) "show" else "peg") { put("steps", steps) }
     }
 
+    /** L'écart se fait en même temps, chacun de son côté. */
+    override val awaited get() = if (turnKey != null && cut < 0) (0..1).filter { hands[it].size == 6 } else super.awaited
+
     override val turnKey: String? get() = super.turnKey?.let { if (cut < 0) "$it/ecart" else it }
 
     override fun playForTimeout() {
