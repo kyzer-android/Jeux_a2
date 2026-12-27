@@ -1,11 +1,10 @@
-> Task :app:compileDebugKotlin FAILED
-e: file:///home/runner/work/Jeux_a2/Jeux_a2/app/src/main/java/com/kyzer/jeuxa2/ui/MenuScreens.kt:89:54 'val maxHeight: Dp' can't be called in this context by implicit receiver. Use the explicit one if necessary
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798378524758.json
-
---
-* What went wrong:
-Execution failed for task ':app:compileDebugKotlin'.
-> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
---
-BUILD FAILED in 1m 12s
-32 actionable tasks: 32 executed
+b'Performing Streamed Install\nSuccess\n'
+capture 1 choix-portrait
+capture 2 choix-paysage
+== skip-bo
+capture 3 skip-bo-debut
+capture 4 skip-bo-coup3
+capture 5 skip-bo-fin
+film skip-bo-debut 1.6
+film skip-bo-coup 13.8
+skip-bo : 58 coups joues a l'ecran, 0 rates, fin de manche vue, scores [0, 1]
