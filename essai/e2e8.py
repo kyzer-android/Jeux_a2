@@ -131,10 +131,10 @@ def joue(J,v):
                             q=pt(J.last,f"c{c}"); shot("phase-10-casier1"); adb("shell","input","swipe",*(str(round(e)) for e in (X(q[0]),Y(q[1]),X(430),Y(322))),"400")
                             z=J.wait(lambda q:c in q["main"],4); assert z,"la carte ne revient pas dans la main"; time.sleep(.6); stats["retour"]=1; print("retour en main : place",J.last["main"].index(c),flush=True)
                             glisse(J.last,f"c{c}",cible); assert J.wait(lambda q:c not in q["main"],4),"ne se repose pas"; time.sleep(.5)
-                shot("phase-10-casiers"); w=J.wait(lambda q:"lay" in q["acts"],4) or J.last; bouton(w,"lay")
+                shot(f"phase-10-casiers{v['hand']}"); w=J.wait(lambda q:"lay" in q["acts"],4) or J.last; bouton(w,"lay")
             else: bouton(v,"lay")
         else:
-            c=f"c{b['c']}"; z="defausse" if t=="discard" else f"g{b['o']}-{b['g']}"
+            c=f"c{b['c']}"; z="defausse" if t=="discard" else f"g{b['o']}-{b['g']}-1"
             if G: glisse(v,c,z); how="glisse"
             else: touche(v,c); w=J.wait(lambda q:c in q["ids"] and q["move"]==m,4) or J.last; touche(w,z)
     elif g=="cribbage":
@@ -174,6 +174,8 @@ def partie(nom,titre,but,duree,cliches=(4,)):
     while time.time()<end:
         v=J.wait(lambda z:z["end"] or (z["mine"] and z["dealt"] and not z["sent"] and "bot" in z),25)
         if not v: raise AssertionError(f"{nom} : plus rien ne bouge, {J.last}")
+        if v["end"] and nom=="phase-10" and v["hand"]<3 and not find_("Revanche"):
+            time.sleep(3); shot(f"phase-10-fin{v['hand']}"); h=v["hand"]; tap("Manche suivante"); assert J.wait(lambda z:z["hand"]==h+1 and z["dealt"],20); time.sleep(1); print("manche",h+1,"scores",J.last["scores"],flush=True); continue
         if v["end"]: fin=True; break
         time.sleep(.15); v=J.last
         if v["end"] or not v["mine"] or "bot" not in v: continue
@@ -192,7 +194,7 @@ def partie(nom,titre,but,duree,cliches=(4,)):
     if t1: film.planche(nom+"-coup",t1-.2,5,4,5)
     print(f"{nom} : {coups} coups joues a l'ecran, {rates} rates, fin de manche {'vue' if fin else 'PAS ATTEINTE'}, scores {J.last['scores']}",flush=True)
     if fin and not find_("Revanche"):
-        tap("Manche suivante"); v=J.wait(lambda z:z["hand"]==2 and z["dealt"],20); assert v,"la manche suivante ne part pas"; time.sleep(1.5); shot(nom+"-manche2"); echelle("0"); adb("shell","input","keyevent","4"); tap("Quitter",exact=True)
+        tap("Manche suivante"); v=J.wait(lambda z:z["hand"]>1 and z["dealt"],20); assert v,"la manche suivante ne part pas"; time.sleep(1.5); shot(nom+"-manche2"); echelle("0"); adb("shell","input","keyevent","4"); tap("Quitter",exact=True)
     elif fin: echelle("0"); tap("Quitter",exact=True)
     else: echelle("0"); adb("shell","input","keyevent","4"); 
     time.sleep(1)
@@ -252,7 +254,7 @@ print(adb("install","-r",apk)); start(); find("Crée ton joueur",wait=60)
 field("Ton prénom","Mathieu"); tap("renard",exact=True); tap("C'est parti"); find("Jouer en local"); tap("Contre le bot"); find("Temps par tour"); shot("choix-portrait"); rotate(1); shot("choix-paysage"); tap("Retour",exact=True); find("Jouer en local"); rotate(0)
 subprocess.Popen("nohup sh -c 'while true; do adb wait-for-device logcat -v time \"*:W\" >> /tmp/logcat.txt; sleep 1; done' > /dev/null 2>&1 &",shell=True,stdin=subprocess.DEVNULL)
 journal=Journal(); voisin=Voisin(); ko=[]
-J7=[("phase-10","Phase 10","10 phases",600)]
+J7=[("phase-10","Phase 10","10 phases",1100)]
 def gin():
     """Gin rami : ranger, piocher en glissant, rejeter en glissant, comme avant."""
     J=journal; J.last=None; rotate(0); tap("Contre le bot"); find("Temps par tour"); tap("Gin rami",exact=True); time.sleep(.5); tap("Sans limite"); echelle("1"); tap("Jouer",exact=True)
