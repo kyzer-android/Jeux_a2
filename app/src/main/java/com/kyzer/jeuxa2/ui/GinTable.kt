@@ -39,6 +39,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.MutableState
@@ -791,6 +792,11 @@ fun PlayerPlate(name: String, avatar: String, score: Int, target: Int, active: B
 internal fun BoxScope.TableMenu(vm: AppViewModel, game: GameDef, onClose: () -> Unit, onLeave: () -> Unit) {
     val sound by vm.effects.sound.collectAsState()
     val vibration by vm.effects.vibration.collectAsState()
+    // Mon chrono m'attend pendant que je lis.
+    DisposableEffect(vm) {
+        vm.menuOpen(true)
+        onDispose { vm.menuOpen(false) }
+    }
     Box(Modifier.fillMaxSize().zIndex(50f).background(Color(0x99061524)).clickable(onClick = onClose))
     Row(
         Modifier.align(Alignment.Center).zIndex(51f).size(640.dp, 330.dp).clip(RoundedCornerShape(24.dp)).background(Palette.Panneau)

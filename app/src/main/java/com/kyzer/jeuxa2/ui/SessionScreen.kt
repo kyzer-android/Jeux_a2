@@ -3,7 +3,12 @@ package com.kyzer.jeuxa2.ui
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -18,7 +23,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -55,7 +63,11 @@ fun SessionScreen(vm: AppViewModel) {
         is SessionState.Playing -> {
             GameWindow()
             val spot = if (s.gameId == GinRamiDef.id) null else VoiceSpot(62, 6, textAfter = true)
-            GameBoard(s, vm, over = { if (spot == null) VoiceLayer(vm, s.opponent) else VoiceLayer(vm, s.opponent, spot) }) {
+            GameBoard(s, vm, over = {
+                if (spot == null) VoiceLayer(vm, s.opponent) else VoiceLayer(vm, s.opponent, spot)
+                // Au gin rami, l'adversaire occupe déjà le haut de l'écran.
+                if (s.opponentInMenu && s.connected) MenuNotice(s.opponent, if (s.gameId == GinRamiDef.id) 84 else 4)
+            }) {
                 when (s.gameId) {
                     GinRamiDef.id -> GinTable(remember(s.view) { GinView.from(s.view) }, s, vm, leave)
                     RamicubeDef.id -> RamiTable(remember(s.view) { RamiView.from(s.view) }, s, vm, leave)
@@ -80,6 +92,17 @@ fun SessionScreen(vm: AppViewModel) {
             dismissButton = { TextButton({ confirmLeave = false }) { Text("Rester") } },
         )
     }
+}
+
+/** Explique à l'autre joueur pourquoi le chrono est arrêté. */
+@Composable
+private fun MenuNotice(opponent: String, y: Int) = StageLayer {
+    Text(
+        "$opponent est dans le menu : le chrono est en pause",
+        Modifier.align(Alignment.TopCenter).offset(y = y.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Panneau)
+            .border(1.dp, Palette.Bord, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 4.dp),
+        fontSize = 13.sp, lineHeight = 16.sp,
+    )
 }
 
 /** Pendant une partie : paysage, plein écran, écran allumé (une mise en veille couperait la connexion). */

@@ -120,9 +120,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
     val turnSeconds = MutableStateFlow(storage.turnSeconds)
     val target = MutableStateFlow(storage.target)
     val history = MutableStateFlow(storage.history())
-
-    /** Décor derrière les menus : un des trois, au hasard, à chaque ouverture et à chaque retour d'une partie. */
-    val welcome = MutableStateFlow(nextWelcome())
     val resumable = MutableStateFlow(readResumable())
     val game = MutableStateFlow(Catalogue.games.first())
     val incoming = MutableStateFlow<Incoming?>(null)
@@ -268,15 +265,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
     }
 
     fun home() {
-        if (screen.value == Screen.Session) welcome.value = nextWelcome()
         closeSession()
         history.value = storage.history()
         resumable.value = readResumable()
         screen.value = Screen.Home
         checkUpdate()
     }
-
-    private fun nextWelcome() = (0 until WELCOMES).filter { it != storage.welcome }.random().also { storage.welcome = it }
 
     // ------------------------------------------------------------ Arrivée du plateau
 
@@ -484,6 +478,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         current?.act(action)
     }
 
+    /** Le menu de la table s'ouvre ou se ferme. */
+    fun menuOpen(open: Boolean) {
+        current?.setMenu(open)
+    }
+
     private fun closeSession() {
         generation++
         arrived = null
@@ -529,9 +528,5 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         InstallReceiver.onEnd = null
         closeSession()
         leaveNetworks()
-    }
-
-    private companion object {
-        const val WELCOMES = 3
     }
 }

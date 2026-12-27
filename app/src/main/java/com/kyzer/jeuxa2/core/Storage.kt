@@ -57,11 +57,6 @@ class Storage(context: Context) {
         get() = prefs.getString("password", "") ?: ""
         set(value) = prefs.edit().putString("password", value).apply()
 
-    /** Dernier décor d'accueil montré, pour en changer à la prochaine ouverture. */
-    var welcome: Int
-        get() = prefs.getInt("welcome", -1)
-        set(value) = prefs.edit().putInt("welcome", value).apply()
-
     var sound: Boolean
         get() = prefs.getBoolean("sound", true)
         set(value) = prefs.edit().putBoolean("sound", value).apply()

@@ -248,4 +248,95 @@ class SessionTest {
         assertTrue(kotlin.math.abs(a.remaining() - b.remaining()) < 300)
         host.stop(); guest.stop()
     }
+
+    private val SessionState?.clock get() = (this as? SessionState.Playing)?.clock
+    private val SessionState?.told get() = (this as? SessionState.Playing)?.opponentInMenu == true
+
+    /** Le menu n'arrête que le chrono de celui qui le lit, et seulement pendant son tour. */
+    @Test fun `le menu met en pause son propre chrono`() {
+        val host = host(turnMs = 60_000)
+        val guest = guest(host.port)
+        waitFor("debut") { h.up && g.up }
+        val hostTurn = h.view!!.getInt("turn") == 0
+        val player = if (hostTurn) host else guest
+        val other = if (hostTurn) guest else host
+        fun mine() = if (hostTurn) h else g
+        fun his() = if (hostTurn) g else h
+
+        // Le menu de l'autre ne change rien.
+        other.setMenu(true)
+        Thread.sleep(400)
+        assertTrue(h.clock!!.running && g.clock!!.running)
+        assertTrue(!h.told && !g.told)
+        other.setMenu(false)
+
+        // Le mien arrête mon chrono sur les deux téléphones, et l'autre est prévenu.
+        player.setMenu(true)
+        waitFor("pause") { h.clock?.running == false && g.clock?.running == false }
+        waitFor("message") { his().told }
+        assertTrue(!mine().told)
+        val left = h.clock!!.remaining()
+        Thread.sleep(700)
+        assertEquals(left, h.clock!!.remaining())
+        player.setMenu(false)
+        waitFor("reprise") { h.clock?.running == true && g.clock?.running == true && !his().told }
+        assertTrue(kotlin.math.abs(h.clock!!.remaining() - left) < 500)
+
+        // Je joue, puis je passe la main : si mon menu reste ouvert, le chrono de l'autre tourne quand même.
+        player.act(JSONObject().put("t", "take"))
+        waitFor("carte prise") { mine().view!!.getString("phase") == "DISCARD" }
+        player.setMenu(true)
+        waitFor("pause 2") { h.clock?.running == false }
+        val hand = mine().view!!.getJSONArray("hand")
+        val taken = mine().view!!.optInt("taken", -1)
+        player.act(JSONObject().put("t", "discard").put("c", (0 until hand.length()).map { hand.getInt(it) }.first { it != taken }))
+        waitFor("tour de l'autre") { h.view!!.getInt("turn") == (if (hostTurn) 1 else 0) && h.clock?.running == true && g.clock?.running == true }
+        assertTrue(!h.told && !g.told)
+        host.stop(); guest.stop()
+    }
+
+    @Test fun `quitter la partie avec le menu ouvert ne bloque pas le chrono au retour`() {
+        val host = host(turnMs = 60_000)
+        val first = guest(host.port) { }
+        waitFor("premier") { h.up }
+        first.setMenu(true)
+        Thread.sleep(200)
+        first.stop()
+        waitFor("coupure") { !h.up }
+        val second = guest(host.port)
+        waitFor("retour") { h.up && g.up && h.clock?.running == true && g.clock?.running == true }
+        assertTrue(!h.told)
+        second.stop(); host.stop()
+    }
+
+    @Test fun `contre le bot, le menu n'arrete que mon tour`() {
+        val solo = SoloSession(GinRamiDef, GinBot, turnMs = 60_000) { h = it }
+        waitFor("debut") { h.up }
+        solo.setMenu(true)
+        waitFor("etat") { (h.clock?.running == false) == (h.view!!.getInt("turn") == 0) }
+        // Le bot joue son tour ; dès que le mien arrive, mon chrono attend.
+        waitFor("mon tour", 25_000) { h.view!!.getInt("turn") == 0 && h.clock?.running == false }
+        solo.setMenu(false)
+        waitFor("reprise") { h.clock?.running == true }
+        solo.stop()
+    }
+
+    /** Au cribbage, l'écart se fait à deux en même temps : seul compte celui qui n'a pas encore écarté. */
+    @Test fun `au cribbage, le menu pendant l'ecart`() {
+        val game = com.kyzer.jeuxa2.cribbage.CribbageDef.create(61)
+        assertEquals(listOf(0, 1), game.awaited)
+        val hand = game.viewFor(0).getJSONArray("hand")
+        assertTrue(game.act(0, JSONObject().put("t", "crib").put("n", game.viewFor(0).getInt("turnNo")).put("c", org.json.JSONArray(listOf(hand.getInt(0), hand.getInt(1))))))
+        assertEquals(listOf(1), game.awaited)
+        val his = game.viewFor(1).getJSONArray("hand")
+        assertTrue(game.act(1, JSONObject().put("t", "crib").put("n", game.viewFor(1).getInt("turnNo")).put("c", org.json.JSONArray(listOf(his.getInt(0), his.getInt(1))))))
+        assertEquals(listOf(game.viewFor(0).getInt("turn")), game.awaited)
+    }
+
+    @Test fun `chaque jeu dit qui le chrono attend`() {
+        for (def in com.kyzer.jeuxa2.core.Catalogue.games) {
+            val game = def.create(def.defaultTarget)
+            assertTrue(def.id, game.awaited.isNotEmpty() && game.awaited.all { it in 0..1 })
+        }
+    }
 }

@@ -42,7 +42,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,24 +77,15 @@ import java.util.Date
 
 // ---------------------------------------------------------------- Mise en page commune, dans les deux sens
 
-/** Numéro du décor d'accueil du moment, voir [AppViewModel.welcome]. */
-val LocalWelcome = staticCompositionLocalOf { 0 }
-
-/** Chaque décor existe en deux cadrages, un par sens du téléphone. */
+/** Le décor de l'accueil existe en deux cadrages, un par sens du téléphone. */
 @Composable
-private fun welcomeOf(n: Int): Int {
-    val wide = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    return when (n) {
-        0 -> if (wide) R.drawable.accueil_pieces_large else R.drawable.accueil_pieces
-        1 -> if (wide) R.drawable.accueil_salon_large else R.drawable.accueil_salon
-        else -> if (wide) R.drawable.accueil_terrasse_large else R.drawable.accueil_terrasse
-    }
-}
+private fun welcomeDecor() =
+    if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) R.drawable.accueil_large else R.drawable.accueil
 
 /** Page de menu : une colonne en portrait, deux en paysage si [side] est fourni. */
 @Composable
 fun Page(side: (@Composable ColumnScope.() -> Unit)? = null, main: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize()) {
-    Image(painterResource(welcomeOf(LocalWelcome.current)), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    Image(painterResource(welcomeDecor()), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
         val wide = maxWidth > 620.dp
         val gap = Arrangement.spacedBy(14.dp)

@@ -22,6 +22,8 @@ sealed interface SessionState {
         val clock: Clock? = null,
         /** Contre le bot : ni réseau, ni sauvegarde, ni historique. */
         val solo: Boolean = false,
+        /** L'adversaire a ouvert le menu alors que c'est à lui de jouer : le chrono est arrêté. */
+        val opponentInMenu: Boolean = false,
     ) : SessionState
 
     /** La session est finie, avec une explication à afficher. */
@@ -35,6 +37,9 @@ interface Session {
 
     /** L'app passe à l'arrière-plan ou en revient. Sans effet en réseau : l'autre joueur attend. */
     fun setPaused(paused: Boolean) = Unit
+
+    /** J'ouvre ou je ferme le menu de la table : mon chrono s'arrête tant que je le lis, mais pas celui de l'autre. */
+    fun setMenu(open: Boolean)
 }
 
 /** Un autre joueur. */

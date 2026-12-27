@@ -48,6 +48,9 @@ class HostSession(
     private var guestAvatar: String = saved?.optString("guestAvatar") ?: invited?.avatar ?: ""
     private var guest: Link? = null
     private val opening = Opening()
+
+    /** Qui a ouvert le menu de la table : moi, puis l'invité. */
+    private val menu = booleanArrayOf(false, false)
     private val turnMs = saved?.optLong("turnMs") ?: turnMs
     private val clock = TurnClock(exec, this.turnMs) {
         // L'autre ne répond déjà plus : ce n'est pas lui qui est lent, c'est la liaison. On ne joue pas à sa place.
@@ -79,6 +82,11 @@ class HostSession(
     }
 
     override fun act(action: JSONObject) = run { play(0, action) }
+
+    override fun setMenu(open: Boolean) = run {
+        menu[0] = open
+        publish()
+    }
 
     override fun stop() {
         run {
@@ -122,6 +130,7 @@ class HostSession(
     fun lost(c: Link) = run {
         if (c === guest) {
             guest = null
+            menu[1] = false
             publish()
         }
     }
@@ -137,7 +146,14 @@ class HostSession(
         when (m.optString("t")) {
             "act" -> m.optJSONObject("a")?.let { play(1, it) }
             // Il a perdu le fil sans que la liaison soit coupée : on lui renvoie l'état.
-            "hello" -> publish()
+            "hello" -> {
+                menu[1] = m.optBoolean("menu")
+                publish()
+            }
+            "menu" -> {
+                menu[1] = m.optBoolean("open")
+                publish()
+            }
             else -> if (back) publish()
         }
     }
@@ -161,6 +177,7 @@ class HostSession(
         old?.close()
         heardAt = System.nanoTime()
         quiet = false
+        menu[1] = m.optBoolean("menu")
         guestId = id
         guestName = m.optString("name").take(20).ifBlank { "Invité" }
         guestAvatar = m.optString("avatar").take(20)
@@ -184,20 +201,25 @@ class HostSession(
         // Le chrono s'arrête tant que l'autre joueur est déconnecté ou muet, et le temps du silence est rendu.
         val linked = guest != null && !quiet
         val wasRunning = clock.snapshot()?.running == true
-        opening.begins(g.viewFor(0).optString("match"), g.turnKey)
-        clock.update(g.turnKey, run = linked, introMs = g.introMs + opening.extraMs(g.turnKey))
+        val mine = g.viewFor(0)
+        opening.begins(mine.optString("match"), g.turnKey)
+        // Celui dont c'est le tour lit le menu : son chrono l'attend. Le menu de l'autre ne change rien.
+        val reading = g.awaited.filter { menu[it] }
+        clock.update(g.turnKey, run = linked && reading.isEmpty(), introMs = g.introMs + opening.extraMs(g.turnKey))
         if (!linked && wasRunning) clock.refund(silence())
         val time = clock.snapshot()
+        fun reads(player: Int) = time != null && player in reading
         guest?.send(
             JSONObject().put("t", "state").put("game", def.id).put("host", me.name).put("avatar", me.avatar)
                 .put("view", g.viewFor(1))
-                .apply { time?.let { put("left", it.leftMs).put("total", it.totalMs) } }
+                .apply { time?.let { put("left", it.leftMs).put("total", it.totalMs).put("running", it.running) } }
+                .put("menu", reads(0))
         )
         onSave(
             if (g.finished) null
             else JSONObject().put("game", def.id).put("guestId", guestId).put("guestName", guestName)
                 .put("guestAvatar", guestAvatar).put("turnMs", turnMs).put("state", g.save())
         )
-        onState(SessionState.Playing(def.id, guestName, guestAvatar, linked, g.viewFor(0), time))
+        onState(SessionState.Playing(def.id, guestName, guestAvatar, linked, mine, time, opponentInMenu = reads(1)))
     }
 }

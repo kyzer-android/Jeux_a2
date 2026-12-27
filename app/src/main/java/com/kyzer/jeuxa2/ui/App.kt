@@ -19,7 +19,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -38,8 +37,7 @@ fun App(vm: AppViewModel) = JeuxTheme {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = Color.White) {
         val update by vm.updater.state.collectAsState()
         val screen by vm.screen.collectAsState()
-        val welcome by vm.welcome.collectAsState()
-        CompositionLocalProvider(LocalWelcome provides welcome) { Screens(vm, update, screen) }
+        Screens(vm, update, screen)
     }
 }
 

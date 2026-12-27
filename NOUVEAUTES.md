@@ -6,7 +6,8 @@ La publication se lance à la main : onglet Actions, « Publier ».
 
 - Un décor pour chaque jeu, assorti à son plateau
 - Au début d'une partie, le plateau tombe du ciel, surgit du décor ou se redresse, au hasard
-- Trois accueils tirés au hasard : les pièces des jeux, un salon au coin du feu, une terrasse au crépuscule
+- Nouvel accueil bleu, avec les pièces des jeux
+- Ouvrir le menu pendant son tour met son chrono en pause ; l'autre joueur en est prévenu
 
 ## Sept nouveaux jeux
 

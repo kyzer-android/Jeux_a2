@@ -22,6 +22,7 @@ class SoloSession(
     private val exec = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "jeux-solo").apply { isDaemon = true } }
     private val game = def.create(target)
     private var paused = false
+    private var menu = false
     private val opening = Opening()
     private val clock = TurnClock(exec, turnMs) {
         game.playForTimeout()
@@ -55,8 +56,20 @@ class SoloSession(
         }
     }
 
+    override fun setMenu(open: Boolean) {
+        try {
+            exec.execute {
+                menu = open
+                show()
+            }
+        } catch (_: RejectedExecutionException) {
+        }
+    }
+
     private fun show() {
-        clock.update(game.turnKey, run = !paused, introMs = game.introMs + opening.extraMs(game.turnKey))
+        // Le menu n'arrête que mon chrono : pendant son tour, le bot joue normalement.
+        val reading = menu && 0 in game.awaited
+        clock.update(game.turnKey, run = !paused && !reading, introMs = game.introMs + opening.extraMs(game.turnKey))
         onState(SessionState.Playing(def.id, "Bot", BOT_AVATAR, connected = true, view = game.viewFor(0), clock = clock.snapshot(), solo = true))
     }
 
