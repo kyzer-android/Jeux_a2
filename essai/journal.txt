@@ -1,14 +1,29 @@
-HandTest > tous les jeux de cartes ont la meme main FAILED
-    java.lang.AssertionError at HandTest.kt:198
+b'Performing Streamed Install\nSuccess\n'
+capture 1 choix-portrait
+capture 2 choix-paysage
+== phase-10
+capture 3 phase-10-debut
+RANGE phase-10 [38, 4, 29, 68, 81, 10, 58, 96, 99, 101] -> [4, 29, 68, 38, 81, 10, 58, 96, 99, 101]
+capture 4 phase-10-range
+PLACE 10 au lieu de 2
+RATE la carte 81 ne va pas dans d0-0 : []
+capture 5 phase-10-rate1
+RATE la carte 81 ne va pas dans d0-0 : ['{38=0}', '{}']
+capture 6 phase-10-rate2
+RATE la carte 81 ne va pas dans d0-0 : ['{38=0}', '{}']
+capture 7 phase-10-rate3
+RATE la carte 81 ne va pas dans d0-0 : ['{38=0}', '{}']
+capture 8 phase-10-rate4
+Traceback (most recent call last):
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e8.py", line 272, in <module>
+    try: partie(nom,titre,but,d,(3,))
+         ~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e8.py", line 175, in partie
+    try: joue(J,v); coups+=1
+         ~~~~^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e8.py", line 126, in joue
+    assert z,f"la carte {c} ne va pas dans {cible} : {w['draft']}"
+           ^
+AssertionError: la carte 81 ne va pas dans d0-0 : ['{38=0}', '{}']
+capture 9 ECHEC-phase-10
 
---
-> Task :app:testDebugUnitTest FAILED
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798409687792.json
-
---
-* What went wrong:
-Execution failed for task ':app:testDebugUnitTest'.
-> There were failing tests. See the report at: file:///home/runner/work/Jeux_a2/Jeux_a2/app/build/reports/tests/testDebugUnitTest/index.html
---
-BUILD FAILED in 3m 22s
-45 actionable tasks: 45 executed
