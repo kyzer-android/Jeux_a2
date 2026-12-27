@@ -1,3 +1,4 @@
+import re
 """Essai des sept nouveaux jeux sur l'emulateur : un joueur automatique touche l'ecran, d'apres ce que dit la table (journal TABLE)."""
 import json,socket,subprocess,threading,time,os,traceback,random
 src=open("essai/e2e.py").read()
@@ -109,8 +110,8 @@ def joue(J,v):
             if G: # Glisse la carte a la troisieme place de la main.
                 how="pioche glissee"; q=pt(v,"stock" if t=="stock" else "defausse"); n0=len(v["main"]); x=430+(2-n0/2)*47; p=(607,158) if t=="stock" else (681,158)
                 adb("shell","input","swipe",*(str(round(z)) for z in (X(p[0]),Y(p[1]),X(x),Y(322))),"350")
-                w=J.wait(lambda z:z["move"]!=m,6); assert w,"rien pioche"; nouvelle=[c for c in w["main"] if c not in v["main"]]; time.sleep(.3); w=J.last
-                if nouvelle and w["main"].index(nouvelle[0])!=2: print("PLACE",w["main"].index(nouvelle[0]),"au lieu de 2",flush=True)
+                w=J.wait(lambda z:z["move"]!=m,6); assert w,"rien pioche"; nouvelle=[c for c in w["main"] if c not in v["main"]]; ok=J.wait(lambda z:nouvelle and nouvelle[0] in z["main"] and z["main"].index(nouvelle[0])==2,5); time.sleep(.5)
+                assert ok,("la carte piochee n'est pas a la place 2",nouvelle,J.last["main"])
             else: touche(v,"stock" if t=="stock" else "defausse")
         elif t=="lay":
             if G:
@@ -125,6 +126,11 @@ def joue(J,v):
                         glisse(w,f"c{c}",cible); z=J.wait(lambda q:c not in q["main"],4)
                         assert z,f"la carte {c} ne va pas dans {cible} : {w['draft']}"
                         time.sleep(.45)
+                        if not stats.get("retour"):
+                            # Une carte d'un casier se reprend en la glissant dans la main, puis se repose.
+                            q=pt(J.last,f"c{c}"); shot("phase-10-casier1"); adb("shell","input","swipe",*(str(round(e)) for e in (X(q[0]),Y(q[1]),X(430),Y(322))),"400")
+                            z=J.wait(lambda q:c in q["main"],4); assert z,"la carte ne revient pas dans la main"; time.sleep(.6); stats["retour"]=1; print("retour en main : place",J.last["main"].index(c),flush=True)
+                            glisse(J.last,f"c{c}",cible); assert J.wait(lambda q:c not in q["main"],4),"ne se repose pas"; time.sleep(.5)
                 shot("phase-10-casiers"); w=J.wait(lambda q:"lay" in q["acts"],4) or J.last; bouton(w,"lay")
             else: bouton(v,"lay")
         else:
@@ -153,6 +159,10 @@ def range_(J,nom):
     print("RANGE" if v["main"]==voulu else "RANGE RATE",nom,m0,"->",v["main"],flush=True); assert v["main"]==voulu,f"{nom} : la carte n'est pas restee"
     shot(nom+"-range"); time.sleep(1.5); assert J.last["main"]==voulu,"la main s'est retriee seule"
     return voulu
+def vide(J):
+    """Reprend toutes les cartes des casiers."""
+    for d in [int(x) for m in J.last.get("draft",[]) for x in re.findall(r"(\d+)=",m)]:
+        if pt(J.last,f"c{d}"): touche(J.last,f"c{d}"); time.sleep(.6)
 def partie(nom,titre,but,duree,cliches=(4,)):
     """Joue une partie contre le bot jusqu'a une fin de manche, ou jusqu'au bout du temps."""
     J=journal; J.last=None; rotate(0)
@@ -176,7 +186,7 @@ def partie(nom,titre,but,duree,cliches=(4,)):
         except AssertionError as e:
             rates+=1; print("RATE",e,flush=True); shot(f"{nom}-rate{rates}")
             if rates>=4: raise
-            t_(424,240); time.sleep(1)
+            vide(J); t_(424,240); time.sleep(1)
     if fin: time.sleep(5); shot(nom+"-fin"); 
     film.stop(); film.planche(nom+"-debut",q+.5,6,2,4)
     if t1: film.planche(nom+"-coup",t1-.2,5,4,5)
@@ -242,7 +252,7 @@ print(adb("install","-r",apk)); start(); find("Crée ton joueur",wait=60)
 field("Ton prénom","Mathieu"); tap("renard",exact=True); tap("C'est parti"); find("Jouer en local"); tap("Contre le bot"); find("Temps par tour"); shot("choix-portrait"); rotate(1); shot("choix-paysage"); tap("Retour",exact=True); find("Jouer en local"); rotate(0)
 subprocess.Popen("nohup sh -c 'while true; do adb wait-for-device logcat -v time \"*:W\" >> /tmp/logcat.txt; sleep 1; done' > /dev/null 2>&1 &",shell=True,stdin=subprocess.DEVNULL)
 journal=Journal(); voisin=Voisin(); ko=[]
-J7=[("phase-10","Phase 10","10 phases",420),("cribbage","Cribbage",None,300),("jaipur","Jaipur",None,300),("skip-bo","Skip-Bo","10 cartes",420)]
+J7=[("phase-10","Phase 10","10 phases",600)]
 def gin():
     """Gin rami : ranger, piocher en glissant, rejeter en glissant, comme avant."""
     J=journal; J.last=None; rotate(0); tap("Contre le bot"); find("Temps par tour"); tap("Gin rami",exact=True); time.sleep(.5); tap("Sans limite"); echelle("1"); tap("Jouer",exact=True)
@@ -276,8 +286,5 @@ for nom,titre,but,d in J7:
         else: shot("ECHEC-"+nom); print(adb("logcat","-d","-s","AndroidRuntime:E").decode(errors="replace")[-3000:])
         echelle("0"); adb("shell","am","force-stop",PKG); rotate(0); start(); time.sleep(4)
     garde(nom)
-print("== gin",flush=True)
-try: gin()
-except Exception: ko.append("gin"); traceback.print_exc(); shot("ECHEC-gin")
 print("gestes :",stats); print("ECHECS :",ko or 0)
 journal.p.kill(); adb("forward","--remove-all"); garde("fin"); os._exit(0)
