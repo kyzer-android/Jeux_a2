@@ -9,3 +9,14 @@ film jaipur-debut 1.6
 film jaipur-coup 16.8
 jaipur : 24 coups joues a l'ecran, 0 rates, fin de manche vue, scores [1, 0]
 capture 6 jaipur-manche2
+== phase-10
+capture 7 phase-10-debut
+capture 8 phase-10-coup3
+RATE phase-10 : le coup {'t': 'discard', 'c': 45} (glisse) n'a rien fait. Choix [], Défausse une carte
+capture 9 phase-10-rate1
+capture 10 phase-10-coup3
+capture 11 phase-10-fin
+film phase-10-debut 1.6
+film phase-10-coup 11.7
+phase-10 : 23 coups joues a l'ecran, 1 rates, fin de manche vue, scores [1, 1]
+capture 12 phase-10-manche2
