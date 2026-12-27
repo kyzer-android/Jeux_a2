@@ -48,3 +48,12 @@ film jaipur-debut 1.6
 film jaipur-coup 23.1
 jaipur : 21 coups joues a l'ecran, 0 rates, fin de manche vue, scores [1, 0]
 capture 20 jaipur-manche2
+== skip-bo
+capture 21 skip-bo-debut
+RANGE skip-bo [37, 29, 60, 152, 68] -> [29, 60, 152, 37, 68]
+capture 22 skip-bo-range
+capture 23 skip-bo-coup3
+capture 24 skip-bo-fin
+film skip-bo-debut 1.6
+film skip-bo-coup 22.0
+skip-bo : 22 coups joues a l'ecran, 0 rates, fin de manche vue, scores [0, 1]
