@@ -198,7 +198,9 @@ def local():
     v=J.wait(lambda z:z["mine"] and not z["sent"] and "bot" in z,15); joue(J,v); shot("local-apres-reprise"); adb("shell","input","keyevent","4"); tap("Quitter",exact=True); find("Jouer en local")
 
 apkdir="app/build/outputs/apk/debug/"; apk=apkdir+[f for f in os.listdir(apkdir) if f.endswith(".apk")][0]
-adb("shell","settings","put","secure","immersive_mode_confirmations","confirmed"); print(adb("install","-r",apk)); start(); find("Crée ton joueur",wait=60)
+adb("shell","settings","put","global","hide_error_dialogs","1"); adb("shell","settings","put","secure","immersive_mode_confirmations","confirmed"); time.sleep(20)
+if seek("Wait",True): tap("Wait",exact=True)
+print(adb("install","-r",apk)); start(); find("Crée ton joueur",wait=60)
 field("Ton prénom","Mathieu"); tap("renard",exact=True); tap("C'est parti"); find("Jouer en local"); tap("Contre le bot"); find("Temps par tour"); shot("choix-portrait"); rotate(1); shot("choix-paysage"); tap("Retour",exact=True); find("Jouer en local"); rotate(0)
 subprocess.Popen("nohup sh -c 'while true; do adb wait-for-device logcat -v time \"*:W\" >> /tmp/logcat.txt; sleep 1; done' > /dev/null 2>&1 &",shell=True,stdin=subprocess.DEVNULL)
 journal=Journal(); voisin=Voisin(); ko=[]
