@@ -33,3 +33,5 @@ Traceback (most recent call last):
 AssertionError: ("la carte piochee n'est pas a la place 2", [53], [26, 53])
 capture 14 ECHEC-phase-10
 
+gestes : {'phase-10': {'pioche glissee': 13, 'casiers': 2, 'glisse': 21, 'touche': 13}, 'retour': 1}
+ECHECS : ['phase-10']
