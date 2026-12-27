@@ -87,6 +87,10 @@ data class Sprite(
     val tap: Boolean = false,
     /** Déplaçable avec le doigt. */
     val drag: Boolean = false,
+    /** Peut entrer dans ma main : le doigt la tient à la taille d'une carte de la main. */
+    val hold: Boolean = false,
+    /** Petite pastille en bas à gauche : le numéro que prend un joker. */
+    val tag: String = "",
 ) {
     val h get() = w * look.ratio
     fun covers(p: Pt, margin: Float) = kotlin.math.abs(p.x - x) <= w / 2 + margin && kotlin.math.abs(p.y - y) <= h / 2 + margin
@@ -95,6 +99,7 @@ data class Sprite(
 /** Une zone touchable ou qui reçoit ce qu'on y lâche. */
 data class Zone(val id: String, val x: Float, val y: Float, val w: Float, val h: Float, val tap: Boolean = true) {
     fun covers(p: Pt) = p.x in x..x + w && p.y in y..y + h
+    fun away(p: Pt) = hypot(maxOf(x - p.x, p.x - x - w, 0f), maxOf(y - p.y, p.y - y - h, 0f))
 }
 
 /** Ce qui est dessiné sous ou sur les objets, sans bouger. [over] : par-dessus. */
@@ -112,6 +117,9 @@ sealed interface Mark {
 
     /** Place vide, en pointillés. */
     data class Spot(val x: Float, val y: Float, val w: Float, val h: Float, val text: String = "", override val over: Boolean = false) : Mark
+
+    /** Casier où l'on pose des cartes : son titre en étiquette, [ok] s'il est complet, [hot] si la carte choisie y va. */
+    data class Tray(val x: Float, val y: Float, val w: Float, val h: Float, val title: String, val ok: Boolean = false, val hot: Boolean = false, override val over: Boolean = false) : Mark
     data class Panel(val x: Float, val y: Float, val w: Float, val h: Float, override val over: Boolean = false) : Mark
     data class Dot(val x: Float, val y: Float, val r: Float, override val over: Boolean = false) : Mark
 
@@ -171,6 +179,10 @@ data class Table(
     val prompt: String,
     val note: String?,
     val acts: List<Act>,
+    /** Ma main, dans un jeu de cartes. */
+    val hand: Hand? = null,
+    /** Je peux préparer mon coup pendant le tour de l'autre. */
+    val free: Boolean = false,
     /** Petits boutons, sous Menu. */
     val tools: List<Act> = emptyList(),
     /** Annonce en grand, qui passe. */
@@ -188,18 +200,22 @@ data class Table(
         return able.filter { it.covers(p, 12f) }.minByOrNull { hypot(p.x - it.x, p.y - it.y) }?.key
     }
 
-    fun drop(p: Pt): String? = zones.firstOrNull { it.covers(p) }?.id
+    /** La zone où tombe ce qu'on lâche en [p], ou la plus proche si on a visé un peu à côté. */
+    fun drop(p: Pt): String? = (zones.firstOrNull { it.covers(p) } ?: zones.map { it to it.away(p) }.filter { it.second < 26f }.minByOrNull { it.second }?.first)?.id
 }
 
-/** Choix en cours du joueur, sur ce téléphone seulement : cartes sélectionnées, et façon de ranger sa main. */
-data class Pick(val ids: List<String> = emptyList(), val sort: Int = 0) {
+/**
+ * Choix en cours du joueur, sur ce téléphone seulement. [ids] : ce qui est sélectionné, oublié à chaque tour.
+ * [draft] : les cartes glissées dans chaque casier sans avoir validé, avec le numéro qu'elles y prennent ; gardées toute la manche.
+ */
+data class Pick(val ids: List<String> = emptyList(), val draft: List<Map<Int, Int>> = emptyList()) {
     fun toggle(id: String) = copy(ids = if (id in ids) ids - id else ids + id)
     fun only(id: String) = copy(ids = if (ids == listOf(id)) emptyList() else listOf(id))
     fun none() = copy(ids = emptyList())
 }
 
-/** Suite d'un geste : nouveau choix, et coup à envoyer s'il y en a un. */
-class Next(val pick: Pick, val send: JSONObject? = null)
+/** Suite d'un geste : nouveau choix, et coup à envoyer s'il y en a un. [into] : ce qu'on a lâché entre dans ma main. */
+class Next(val pick: Pick, val send: JSONObject? = null, val into: Boolean = false)
 
 /** L'écran d'un jeu : décrit la table, et dit ce que font les gestes. */
 interface Layout {
@@ -209,7 +225,7 @@ interface Layout {
     fun table(view: JSONObject, pick: Pick, opponent: String): Table
     fun tap(view: JSONObject, pick: Pick, id: String): Next = Next(pick)
 
-    /** L'objet [id] est lâché sur la zone [zone], ou nulle part. */
+    /** L'objet [id] est lâché sur la zone [zone], [HAND] pour ma main, ou nulle part. */
     fun drop(view: JSONObject, pick: Pick, id: String, zone: String?): Next = Next(pick)
     fun press(view: JSONObject, pick: Pick, act: String): Next = Next(pick)
 

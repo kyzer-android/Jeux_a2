@@ -49,7 +49,7 @@ Elle ne prouve donc pas l'origine d'un APK : n'installer que ceux du serveur ou 
 | `ramicube/` | règles, arbitre, disposition de la table et bot |
 | `awale/`, `othello/`, `backgammon/`, `jaipur/`, `skipbo/`, `phase10/`, `cribbage/` | règles, bot et description de la table de chaque jeu |
 | `scene/` | vocabulaire commun pour décrire une table : objets, zones touchables, textes, perspective |
-| `ui/` | écrans ; `SceneTable.kt` dessine toutes les tables décrites avec `scene/` |
+| `ui/` | écrans ; `SceneTable.kt` dessine toutes les tables décrites avec `scene/`, `CardHand.kt` la main du joueur, commune à tous les jeux de cartes, gin rami compris |
 | `server/` | serveur Node : présence, invitations, relais, APK |
 | `outils/` | génération des avatars, des sons et du décor 3D |
 

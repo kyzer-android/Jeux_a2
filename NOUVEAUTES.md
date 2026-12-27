@@ -2,6 +2,13 @@
 
 La publication se lance à la main : onglet Actions, « Publier ».
 
+## La même main dans tous les jeux de cartes
+
+- Phase 10, Skip-Bo, cribbage et Jaipur utilisent la main du gin rami : on range ses cartes en les glissant, à tout moment, et elles restent où on les pose
+- Bouton « Ranger » dans tous ces jeux
+- Les cartes de l'autre partent de sa main et y reviennent
+- Phase 10 : on compose sa phase en glissant ses cartes dans ses casiers, jokers compris, avant de la poser ; un joker posé montre le numéro qu'il prend
+
 ## Décors et arrivée du plateau
 
 - Un décor pour chaque jeu, assorti à son plateau
