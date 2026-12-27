@@ -27,3 +27,14 @@ Traceback (most recent call last):
 AssertionError: la carte 81 ne va pas dans d0-0 : ['{38=0}', '{}']
 capture 9 ECHEC-phase-10
 
+== cribbage
+capture 10 cribbage-debut
+RANGE cribbage [13, 30, 5, 9, 24, 25] -> [30, 5, 9, 13, 24, 25]
+capture 11 cribbage-range
+capture 12 cribbage-crib
+capture 13 cribbage-coup3
+capture 14 cribbage-fin
+film cribbage-debut 1.6
+film cribbage-coup 25.1
+cribbage : 5 coups joues a l'ecran, 0 rates, fin de manche vue, scores [9, 11]
+capture 15 cribbage-manche2
