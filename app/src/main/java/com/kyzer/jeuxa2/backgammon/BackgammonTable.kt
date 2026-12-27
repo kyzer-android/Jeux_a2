@@ -156,7 +156,7 @@ object BackgammonTable : Layout {
         val done = moving && legal.isEmpty()
         val none = done && b.undo == 0
         fun seat(p: Int) = Seat(c.scores[p], "/ ${c.target}", "${b.pos.pips(p)} pas à faire", c.playing && c.turn == p)
-        val rolled = b.rolled.joinToString(" et ")
+        val rolled = b.rolled.joinToString("\u00A0et\u00A0") // insécables : le tirage reste sur une seule ligne
         val value = if (b.cube > 1) " La manche vaut ${b.cube}." else ""
         return Table(
             Backdrop.BACKGAMMON, sprites, marks, zones, seat(c.opp), seat(c.me),
