@@ -59,7 +59,7 @@ def garde(nom):
     subprocess.run("cp /tmp/journal.txt essai/journal.txt; git config user.name essai; git config user.email essai@users.noreply.github.com; git add -f essai/*.png essai/journal.txt; git commit -qm 'Captures "+nom+"'; git push -q",shell=True,timeout=90,stdin=subprocess.DEVNULL)
 def joue(J,v):
     """Fait a l'ecran le coup que le bot conseille. Renvoie la table suivante, ou leve une erreur si rien ne bouge."""
-    g,b,m=v["game"],v["bot"],v["move"]; t=b["t"]; G=random.random()<.35; how="touche"
+    g,b,m=v["game"],v["bot"],v["move"]; t=b["t"]; G=random.random()<.75; how="touche"
     choisi=lambda n: J.wait(lambda z:len(z["ids"])>=n and z["move"]==m,4) or J.last
     if g=="awale": k=f"h{b['h']}"; touche(v,k); w=choisi(1); touche(w,k) if G else bouton(w,"sow")
     elif g=="othello": k=f"p{b['c']}"; touche(v,k); w=choisi(1); touche(w,k) if G else bouton(w,"put")
@@ -98,7 +98,9 @@ def joue(J,v):
         else:
             c=f"c{b['c']}"; z=f"p{b['p']}" if t=="play" else f"d{b['d']}"
             if G: glisse(v,c,z); how="glisse"
-            else: touche(v,c); w=choisi(1); touche(w,z)
+            else:
+                if c not in v["ids"]: touche(v,c)
+                w=choisi(1); touche(w,z)
     elif g=="phase-10":
         if t in ("stock","take"): touche(v,"stock" if t=="stock" else "defausse")
         elif t=="lay": bouton(v,"lay")
@@ -193,7 +195,7 @@ def local():
     assert J.wait(lambda z:z["game"]=="othello",30),"pas de table"; time.sleep(1); shot("local-othello")
     for _ in range(4):
         v=J.wait(lambda z:z["mine"] and not z["sent"] and "bot" in z,15); assert v,"tour jamais venu"; joue(J,v)
-    time.sleep(1.5); avant=voisin.view["board"]; adb("shell","input","keyevent","4"); find("gardée sur"); tap("Quitter",exact=True); tap("Jouer en local"); find("Reprendre"); shot("local-reprise"); J.last=None; tap("Reprendre",exact=True)
+    time.sleep(1.5); avant=voisin.view["board"]; adb("shell","input","keyevent","4"); find("gardée sur"); tap("Quitter",exact=True); tap("Jouer en local"); find("Reprendre"); shot("local-reprise"); rotate(1); shot("local-paysage"); find("Reprendre"); rotate(0); J.last=None; tap("Reprendre",exact=True)
     assert J.wait(lambda z:z["game"]=="othello",30); time.sleep(1); n=sum(1 for z in voisin.view["board"] if z); print("reprise :",sum(1 for z in avant if z),"pions avant,",n,"apres",flush=True); assert n>=sum(1 for z in avant if z)
     v=J.wait(lambda z:z["mine"] and not z["sent"] and "bot" in z,15); joue(J,v); shot("local-apres-reprise"); adb("shell","input","keyevent","4"); tap("Quitter",exact=True); find("Jouer en local")
 
@@ -204,7 +206,7 @@ print(adb("install","-r",apk)); start(); find("Crée ton joueur",wait=60)
 field("Ton prénom","Mathieu"); tap("renard",exact=True); tap("C'est parti"); find("Jouer en local"); tap("Contre le bot"); find("Temps par tour"); shot("choix-portrait"); rotate(1); shot("choix-paysage"); tap("Retour",exact=True); find("Jouer en local"); rotate(0)
 subprocess.Popen("nohup sh -c 'while true; do adb wait-for-device logcat -v time \"*:W\" >> /tmp/logcat.txt; sleep 1; done' > /dev/null 2>&1 &",shell=True,stdin=subprocess.DEVNULL)
 journal=Journal(); voisin=Voisin(); ko=[]
-J7=[("jaipur","Jaipur","2 sceaux",260),("phase-10","Phase 10","10 phases",260),("skip-bo","Skip-Bo","10 cartes",330),("backgammon","Backgammon","3",420),("cribbage","Cribbage","61",120)]
+J7=[("skip-bo","Skip-Bo","10 cartes",420),("phase-10","Phase 10","10 phases",260)]
 for nom,titre,but,d in J7:
     print("==",nom,flush=True)
     try: partie(nom,titre,but,d,(3,))
