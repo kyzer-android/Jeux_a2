@@ -100,6 +100,14 @@ object Sets {
         return listOf(low, high).takeIf { valid(low) && valid(high) }
     }
 
+    /** Les deux morceaux d'une suite dont on retire [taken] au milieu. Null si la tuile est à un bout, ou dans un groupe. */
+    fun cut(tiles: List<Int>, taken: Int): List<List<Int>>? {
+        // Avec une seule vraie tuile et des jokers, rien ne dit que c'est une suite.
+        if (tiles.count { !it.isJoker } < 2 || read(tiles)?.run != true) return null
+        val i = tiles.indexOf(taken)
+        return if (i <= 0 || i == tiles.lastIndex) null else listOf(tiles.take(i), tiles.drop(i + 1))
+    }
+
     /** Combinaisons formées par des tuiles voisines, dans l'ordre : les positions occupées par chacune. */
     fun formed(line: List<Int?>): List<IntRange> {
         val best = MutableList(line.size + 1) { 0 to emptyList<IntRange>() }

@@ -2,6 +2,11 @@
 
 Modifier ce fichier sur `main` ou `gin-rami` lance la publication (voir `.github/workflows/publish.yml`).
 
+## Ramicube : couper une suite
+
+- Prendre une tuile au milieu d'une suite la coupe en deux
+- Combler le trou entre deux morceaux trop courts les recolle
+
 ## Gin automatique
 
 - Rejeter sa dernière carte morte fait gin tout de suite, sans passer par le bouton
