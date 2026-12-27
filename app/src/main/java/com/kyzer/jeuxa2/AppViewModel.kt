@@ -3,6 +3,7 @@ package com.kyzer.jeuxa2
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.kyzer.jeuxa2.audio.LiveKitVoice
 import com.kyzer.jeuxa2.core.Catalogue
 import com.kyzer.jeuxa2.core.Effects
 import com.kyzer.jeuxa2.core.Finished
@@ -10,6 +11,7 @@ import com.kyzer.jeuxa2.core.GameDef
 import com.kyzer.jeuxa2.core.Sfx
 import com.kyzer.jeuxa2.core.Storage
 import com.kyzer.jeuxa2.ginrami.ints
+import com.kyzer.jeuxa2.maj.InstallReceiver
 import com.kyzer.jeuxa2.maj.NewVersion
 import com.kyzer.jeuxa2.maj.UpdateState
 import com.kyzer.jeuxa2.maj.Updater
@@ -29,7 +31,11 @@ import com.kyzer.jeuxa2.net.RelayGuestSession
 import com.kyzer.jeuxa2.net.Session
 import com.kyzer.jeuxa2.net.SessionState
 import com.kyzer.jeuxa2.net.SoloSession
+import com.kyzer.jeuxa2.net.VoiceCall
+import com.kyzer.jeuxa2.net.VoiceState
+import com.kyzer.jeuxa2.net.VoiceStep
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -63,6 +69,47 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
     val online = OnlineClient(this)
     val updater = Updater(app) { storage.serverUrl }
     val effects = Effects(app, storage)
+
+    // ------------------------------------------------------------ Appel audio
+
+    val voice = MutableStateFlow(VoiceState())
+
+    /** Vrai pendant une partie en ligne, si le serveur sait relier un appel. */
+    val canTalk = MutableStateFlow(false)
+
+    private val call: VoiceCall = VoiceCall(
+        engine = LiveKitVoice(app, onJoined = { voiceJoined() }, onLost = { voiceLost() }),
+        say = { word -> relay?.send(JSONObject().put("t", "voice").put("a", word)) },
+        requestAccess = { online.table?.let { online.send(JSONObject().put("t", "voice").put("table", it)) } },
+        later = { ms, block -> viewModelScope.launch { delay(ms); block() } },
+        peerName = { (session.value as? SessionState.Playing)?.opponent ?: "L'autre joueur" },
+        notice = { notice.value = it },
+        onChange = { onVoiceChange(it) },
+    )
+
+    private fun voiceJoined() {
+        call.joined()
+    }
+
+    private fun voiceLost() {
+        call.lost()
+    }
+
+    private fun onVoiceChange(state: VoiceState) {
+        if (state.step == VoiceStep.ASKED && voice.value.step != VoiceStep.ASKED) {
+            effects.play(Sfx.MY_TURN)
+            effects.buzz()
+        }
+        voice.value = state
+    }
+
+    fun askToTalk() = call.ask()
+    fun cancelTalk() = call.cancel()
+    fun acceptTalk() = call.accept()
+    fun refuseTalk() = call.refuse()
+    fun toggleSilence() = call.toggleSilence()
+
+    override fun onVoice(url: String, token: String, why: String) = if (why.isEmpty()) call.access(url, token) else call.denied(why)
 
     val screen = MutableStateFlow<Screen>(if (storage.avatar.isEmpty()) Screen.Profile(first = true) else Screen.Home)
     val session = MutableStateFlow<SessionState?>(null)
@@ -163,6 +210,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         viewModelScope.launch { updater.download(v) }
     }
 
+    fun installUpdate() {
+        InstallReceiver.onEnd = updater::installEnded
+        viewModelScope.launch { updater.install() }
+    }
+
     // ------------------------------------------------------------ Réglages
 
     fun editProfile() {
@@ -184,6 +236,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         storage.turnSeconds = seconds
         turnSeconds.value = seconds
     }
+
+    /** Temps par tour dans ce jeu : le dernier réglage, s'il y est proposé. */
+    fun turnFor(game: GameDef) = turnSeconds.value.takeIf { it in game.turnChoices } ?: 60
 
     /** Points à atteindre dans le jeu choisi : le dernier réglage, s'il existe pour ce jeu. */
     fun targetFor(game: GameDef) = target.value.takeIf { it in game.targets } ?: game.defaultTarget
@@ -254,7 +309,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
             val points = pointsOf(saved, game)
             val host = withContext(Dispatchers.IO) {
                 runCatching {
-                    HostSession(game, identity(), saved, storage.turnSeconds * 1000L, points, invited = to.peer, onState = { onState(gen, it) }, onSave = storage::saveGame)
+                    HostSession(game, identity(), saved, turnFor(game) * 1000L, points, invited = to.peer, onState = { onState(gen, it) }, onSave = storage::saveGame)
                 }.getOrNull()
             }
             if (host == null || gen != generation) {
@@ -355,10 +410,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         val gen = ++generation
         val link = online.Relay(table)
         relay = link
+        canTalk.value = (online.state.value as? OnlineState.Connected)?.voice == true
         screen.value = Screen.Session
         current = if (host) {
             val saved = readResumable()?.takeIf { wantsResume && it.opponentId == peer.id && it.gameId == game }?.data
-            HostSession(def, identity(), saved, storage.turnSeconds * 1000L, targetFor(def), port = null, invited = peer, onState = { onState(gen, it) }, onSave = storage::saveGame)
+            HostSession(def, identity(), saved, turnFor(def) * 1000L, targetFor(def), port = null, invited = peer, onState = { onState(gen, it) }, onSave = storage::saveGame)
                 .also { onlineHost = it }
         } else {
             RelayGuestSession(identity(), link) { onState(gen, it) }.also { onlineGuest = it }
@@ -367,6 +423,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
 
     override fun onRelay(table: String, message: JSONObject) {
         val link = relay ?: return
+        if (message.optString("t") == "voice") return call.receive(message.optString("a"))
         // L'invité a pu se présenter avant que l'hôte soit prêt : il recommence à chaque retour de l'autre.
         onlineHost?.receive(link, message)
         onlineGuest?.receive(message)
@@ -397,15 +454,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         closeSession()
         val gen = ++generation
         screen.value = Screen.Session
-        current = SoloSession(def, bot, storage.turnSeconds * 1000L, targetFor(def)) { onState(gen, it) }
+        current = SoloSession(def, bot, turnFor(def) * 1000L, targetFor(def)) { onState(gen, it) }
     }
 
     fun act(type: String, card: Int = -1) {
-        current?.act(JSONObject().put("t", type).put("c", card))
+        act(JSONObject().put("t", type).put("c", card))
+    }
+
+    fun act(action: JSONObject) {
+        current?.act(action)
     }
 
     private fun closeSession() {
         generation++
+        call.stop()
+        canTalk.value = false
         current?.stop()
         online.table?.let { online.send(JSONObject().put("t", "leave").put("table", it)) }
         online.table = null
@@ -426,7 +489,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
 
     private fun recordIfFinished(s: SessionState.Playing) {
         if (s.view.optString("phase") != "MATCH_OVER") return
-        val scores = s.view.getJSONArray("scores").ints()
+        // « final » : pour un jeu où les scores à égalité ne disent pas qui a gagné.
+        val scores = (s.view.optJSONArray("final") ?: s.view.getJSONArray("scores")).ints()
         val me = s.view.getInt("me")
         storage.addFinished(
             Finished(s.view.getString("match"), s.gameId, s.opponent, scores[me], scores[1 - me], System.currentTimeMillis())
@@ -442,6 +506,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
 
     override fun onCleared() {
         visible = false
+        InstallReceiver.onEnd = null
         closeSession()
         leaveNetworks()
     }

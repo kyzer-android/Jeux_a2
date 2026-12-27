@@ -2,6 +2,42 @@
 
 Modifier ce fichier sur `main` ou `gin-rami` lance la publication (voir `.github/workflows/publish.yml`).
 
+## Sept nouveaux jeux
+
+- Awalé, Othello, backgammon, Jaipur, Skip-Bo, Phase 10 et cribbage
+- Tous en local, en ligne ou contre le bot, avec chrono, appel audio et reprise de partie
+- Plateaux et pions en 3D ; on touche ou on fait glisser
+
+## Ramicube : couper une suite
+
+- Prendre une tuile au milieu d'une suite la coupe en deux
+- Combler le trou entre deux morceaux trop courts les recolle
+
+## Gin automatique
+
+- Rejeter sa dernière carte morte fait gin tout de suite, sans passer par le bouton
+- Le bouton « Gin ! » s'affiche dès qu'un gin est possible, quelle que soit la carte sélectionnée
+
+## Nouveau jeu : le Ramicube
+
+- Des tuiles, des suites et des groupes, sur une table que l'on peut réarranger librement
+- Contre le bot, en local ou en ligne, en 1 à 3 manches ou jusqu'à 100, 200 ou 300 points
+- Le coup de l'autre se voit en direct
+- Une combinaison formée sur le chevalet se pose d'un appui, ou en la glissant tout entière vers la table
+
+## Se parler en jouant
+
+- Appel audio pendant une partie en ligne : un micro près de l'adversaire ; l'autre accepte ou refuse
+- Un seul bouton coupe le micro et le son, et l'autre en est prévenu
+- Mise à jour confiée directement à l'installateur d'Android, même si une autre app ouvre les APK
+
+## Reprise de partie, chrono et fin de manche
+
+- Les cartes répondent de nouveau après la reprise d'une partie
+- Le chrono s'arrête dès qu'on pose sa carte, et quand l'autre téléphone ne répond plus ; le temps perdu est rendu
+- Une carte ajoutée chez l'adversaire se range à sa place dans la suite
+- Bonus de gin et de contre : « +25 » apparaît après le compte des points et s'y ajoute
+
 ## Corrections
 
 - Déplacer ou rejeter une carte ne renvoie plus les autres sur le talon : elles glissent pour combler le trou

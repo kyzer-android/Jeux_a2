@@ -1,6 +1,6 @@
 # Jeux à 2
 
-App Android de jeux à deux, un téléphone chacun. Premier jeu : le gin rami.
+App Android de jeux à deux, un téléphone chacun : gin rami, Ramicube, awalé, Othello, backgammon, Jaipur, Skip-Bo, Phase 10 et cribbage.
 
 - **En local** : les téléphones du même Wi-Fi qui ont l'app ouverte se voient tout seuls.
 - **En ligne** : par le serveur, avec une alerte si l'app de l'autre est fermée.
@@ -23,7 +23,13 @@ Celui qui invite tient la partie sur son téléphone ; il peut la reprendre plus
 3. Dans la stack, mettre dans `FIREBASE_CREDENTIALS_BASE64` la même clé de service que pour App-visio.
 4. Publier à nouveau.
 
-## 3. Publier une version
+## 3. Appel audio pendant une partie en ligne (facultatif)
+
+Le jeu utilise le serveur LiveKit de one2one : rien à installer, aucun port à ouvrir. Dans la stack, renseigner
+`LIVEKIT_URL` (l'adresse https de one2one), `LK_API_KEY` et `LK_API_SECRET` (les mêmes valeurs que dans sa stack).
+`/health` répond alors `"voice":true`, et un micro apparaît près de l'adversaire. Le son passe par `audio/LiveKitVoice.kt`.
+
+## 4. Publier une version
 
 Un push ne compile rien. Lancer le workflow **Publier**, puis *Update the stack* dans Portainer : le serveur et l'app sont à jour ensemble.
 Au lancement suivant, l'app se bloque jusqu'à l'installation. Si le serveur est injoignable, elle laisse jouer.
@@ -31,18 +37,27 @@ Au lancement suivant, l'app se bloque jusqu'à l'installation. Si le serveur est
 Les APK sont signés avec `debug.keystore`, une clé fixe et publique : c'est ce qui permet d'installer par-dessus.
 Elle ne prouve donc pas l'origine d'un APK : n'installer que ceux du serveur ou de ce dépôt.
 
-## 4. Ajouter un jeu
+## 5. Ajouter un jeu
 
 | Dossier | Rôle |
 | --- | --- |
 | `core/` | contrat `TwoPlayerGame`, catalogue, chrono, sauvegarde |
 | `net/` | réseau local, serveur, reprise après coupure |
+| `audio/` | appel audio pendant une partie en ligne |
 | `maj/` | mise à jour obligatoire |
 | `ginrami/` | règles (barème dans `GinRules.kt`) et bot |
-| `ui/` | écrans |
+| `ramicube/` | règles, arbitre, disposition de la table et bot |
+| `awale/`, `othello/`, `backgammon/`, `jaipur/`, `skipbo/`, `phase10/`, `cribbage/` | règles, bot et description de la table de chaque jeu |
+| `scene/` | vocabulaire commun pour décrire une table : objets, zones touchables, textes, perspective |
+| `ui/` | écrans ; `SceneTable.kt` dessine toutes les tables décrites avec `scene/` |
 | `server/` | serveur Node : présence, invitations, relais, APK |
 | `outils/` | génération des avatars, des sons et du décor 3D |
 
 Les étapes sont décrites dans `core/Catalogue.kt`. Le serveur n'a rien à savoir du nouveau jeu.
+
+Les plateaux et les pions viennent de `outils/decor/plateaux.py` (Blender), rangés dans l'app par `plateaux_webp.py`.
+
+Othello, Jaipur, Skip-Bo et Phase 10 sont des marques de leurs éditeurs, sans lien avec ce projet. Les dessins sont originaux.
+Pour changer le nom affiché d'un jeu : `name` dans sa fiche `GameDef`.
 
 Polices Outfit et Oswald sous licence OFL (`licences/`).

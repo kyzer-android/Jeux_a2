@@ -58,6 +58,8 @@ android {
         }
         release {
             isMinifyEnabled = false
+            // Le moteur audio existe pour chaque type de processeur : on ne garde que ceux des vrais téléphones.
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             signingConfig = signingConfigs.getByName("fixe")
             buildConfigField("String", "SERVER", "\"https://game.maisondrusch.duckdns.org\"")
         }
@@ -87,6 +89,8 @@ dependencies {
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.firebase:firebase-messaging:24.0.0")
+    // Appel audio : même version que one2one.
+    implementation("io.livekit:livekit-android:2.5.0")
 
     testImplementation("junit:junit:4.13.2")
     // Le org.json d'Android est vide dans les tests JVM : on prend le vrai.

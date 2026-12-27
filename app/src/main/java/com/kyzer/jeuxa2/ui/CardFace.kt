@@ -56,9 +56,11 @@ fun CardFace(card: Int, modifier: Modifier = Modifier, border: Color? = null) {
     }
 }
 
-/** Dos de carte : deux anneaux croisés, un par joueur. */
+private val BackRed = listOf(Color(0xFFFF8F5E), Color(0xFFE2474C), Color(0xFFA92245))
+
+/** Dos de carte : deux anneaux croisés, un par joueur. [colors] : la teinte du jeu. */
 @Composable
-fun CardBack(modifier: Modifier = Modifier, border: Color? = null) = Canvas(modifier) {
+fun CardBack(modifier: Modifier = Modifier, border: Color? = null, colors: List<Color> = BackRed) = Canvas(modifier) {
     val w = size.width
     val r = CornerRadius(w * 0.13f)
     cardShadow(r)
@@ -66,7 +68,7 @@ fun CardBack(modifier: Modifier = Modifier, border: Color? = null) = Canvas(modi
     val m = w * 0.07f
     val inner = Size(w - 2 * m, size.height - 2 * m)
     drawRoundRect(
-        Brush.linearGradient(listOf(Color(0xFFFF8F5E), Color(0xFFE2474C), Color(0xFFA92245)), Offset.Zero, Offset(w, size.height)),
+        Brush.linearGradient(colors, Offset.Zero, Offset(w, size.height)),
         Offset(m, m), inner, CornerRadius(w * 0.09f),
     )
     drawRoundRect(Color(0x88FFECD6), Offset(m * 1.5f, m * 1.5f), Size(inner.width - m, inner.height - m), CornerRadius(w * 0.07f), Stroke(w * .015f))
@@ -77,7 +79,7 @@ fun CardBack(modifier: Modifier = Modifier, border: Color? = null) = Canvas(modi
 }
 
 /** Ombre douce, moins coûteuse qu'une vraie ombre pour une vingtaine de cartes animées. */
-private fun DrawScope.cardShadow(r: CornerRadius) {
+internal fun DrawScope.cardShadow(r: CornerRadius) {
     val step = size.width * .022f
     for (i in 3 downTo 1) {
         drawRoundRect(

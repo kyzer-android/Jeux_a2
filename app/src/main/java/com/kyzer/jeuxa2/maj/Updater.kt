@@ -1,10 +1,12 @@
 package com.kyzer.jeuxa2.maj
 
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
-import androidx.core.content.FileProvider
 import com.kyzer.jeuxa2.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,7 +29,7 @@ sealed interface UpdateState {
     data object Ok : UpdateState
     data class Required(val version: NewVersion, val error: String? = null) : UpdateState
     data class Downloading(val version: NewVersion, val percent: Int) : UpdateState
-    data class Ready(val version: NewVersion, val apk: File) : UpdateState
+    data class Ready(val version: NewVersion, val apk: File, val installing: Boolean = false, val error: String? = null) : UpdateState
 }
 
 /**
@@ -114,17 +116,62 @@ class Updater(private val context: Context, private val server: () -> String) {
         useCaches = false
     }
 
-    /** Ouvre l'installateur, ou d'abord le réglage qui autorise l'app à installer. */
-    fun install(apk: File) {
-        val intent = if (context.packageManager.canRequestPackageInstalls()) {
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fichiers", apk)
-            Intent(Intent.ACTION_VIEW)
-                .setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        } else {
-            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+    /**
+     * Installe la mise à jour, ou ouvre d'abord le réglage qui y autorise l'app.
+     *
+     * On remet le fichier directement à l'installateur d'Android, sans « ouvrir avec » : une autre app
+     * (App Manager par exemple) peut s'être déclarée pour les APK, et ne pas savoir lire le nôtre.
+     */
+    suspend fun install() {
+        val ready = _state.value as? UpdateState.Ready ?: return
+        if (!context.packageManager.canRequestPackageInstalls()) {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            return
         }
-        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        _state.value = ready.copy(installing = true, error = null)
+        try {
+            withContext(Dispatchers.IO) { handOver(ready.apk) }
+        } catch (_: IOException) {
+            installEnded("Android n'a pas pu préparer l'installation. Vérifie qu'il reste de la place sur le téléphone.")
+        } catch (e: SecurityException) {
+            installEnded("Android a refusé l'installation : ${e.message}")
+        }
+    }
+
+    /** L'installation s'est arrêtée : refusée par le joueur ([error] null) ou en échec. */
+    fun installEnded(error: String?) {
+        val ready = _state.value as? UpdateState.Ready ?: return
+        _state.value = ready.copy(installing = false, error = error)
+    }
+
+    private fun handOver(apk: File) {
+        val installer = context.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+            setAppPackageName(context.packageName)
+            setSize(apk.length())
+            // Une fois la première mise à jour faite par l'app elle-même, Android peut ne plus demander de confirmation.
+            if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+        }
+        val id = installer.createSession(params)
+        try {
+            installer.openSession(id).use { session ->
+                session.openWrite("jeux-a2", 0, apk.length()).use { output ->
+                    apk.inputStream().use { it.copyTo(output) }
+                    session.fsync(output)
+                }
+                // Modifiable : c'est Android qui y inscrit le résultat.
+                val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+                val answer = PendingIntent.getBroadcast(
+                    context, id, Intent(context, InstallReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or mutable,
+                )
+                session.commit(answer.intentSender)
+            }
+        } catch (e: IOException) {
+            installer.abandonSession(id)
+            throw e
+        }
     }
 
     private companion object {

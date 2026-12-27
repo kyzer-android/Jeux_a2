@@ -13,7 +13,7 @@ const TABLE_MS = 24 * 3600_000;
 
 const text = (value, max) => String(value ?? '').trim().slice(0, max);
 
-const createHub = ({ players, pusher = null, inviteMs = INVITE_MS, log = console }) => {
+const createHub = ({ players, pusher = null, voice = null, inviteMs = INVITE_MS, log = console }) => {
   const online = new Map(); // id → socket
   const invites = new Map(); // id → { id, from, to, game, resume, timer }
   const tables = new Map(); // id → { id, host, guest, game, usedAt }
@@ -150,6 +150,22 @@ const createHub = ({ players, pusher = null, inviteMs = INVITE_MS, log = console
       if (table.active.has(other)) send(other, { t: 'relay', table: table.id, m: m.m });
     },
 
+    /** Accès à la salle audio de la table, sur le serveur LiveKit de one2one. Réservé aux deux joueurs présents. */
+    async voice(id, m) {
+      const table = tables.get(m.table);
+      if (!table || !table.active.has(id)) return;
+      if (!voice) {
+        send(id, { t: 'voice', table: table.id, why: "L'appel audio n'est pas configuré sur le serveur." });
+        return;
+      }
+      try {
+        send(id, { t: 'voice', table: table.id, url: voice.url, token: await voice.token(`jeux-${table.id}`, id, card(id).name) });
+      } catch (error) {
+        log.error(`Jeton d'appel refusé : ${error.message}`);
+        send(id, { t: 'voice', table: table.id, why: "Le serveur d'appel est mal configuré." });
+      }
+    },
+
     /** Départ volontaire : la table est fermée pour les deux. */
     leave(id, m) {
       const table = tables.get(m.table);
@@ -180,7 +196,7 @@ const createHub = ({ players, pusher = null, inviteMs = INVITE_MS, log = console
       if (old && old !== socket) old.close(4000, 'remplacée');
       players.data[id] = { ...players.data[id], name, avatar: text(hello.avatar, 20), seenAt: Date.now() };
       players.save();
-      send(id, { t: 'welcome', push: Boolean(pusher) });
+      send(id, { t: 'welcome', push: Boolean(pusher), voice: Boolean(voice) });
       broadcast();
       // Invitations reçues pendant que l'app était fermée (ouverture depuis la notification).
       for (const i of invites.values()) if (i.to === id) send(id, inviteMessage(i));

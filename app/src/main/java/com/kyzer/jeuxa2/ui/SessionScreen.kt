@@ -26,6 +26,9 @@ import com.kyzer.jeuxa2.AppViewModel
 import com.kyzer.jeuxa2.ginrami.GinRamiDef
 import com.kyzer.jeuxa2.ginrami.GinView
 import com.kyzer.jeuxa2.net.SessionState
+import com.kyzer.jeuxa2.ramicube.RamiView
+import com.kyzer.jeuxa2.ramicube.RamicubeDef
+import com.kyzer.jeuxa2.scene.Tables
 
 @Composable
 fun SessionScreen(vm: AppViewModel) {
@@ -52,7 +55,19 @@ fun SessionScreen(vm: AppViewModel) {
         is SessionState.Playing -> {
             GameWindow()
             when (s.gameId) {
-                GinRamiDef.id -> GinTable(remember(s.view) { GinView.from(s.view) }, s, vm, leave)
+                GinRamiDef.id -> {
+                    GinTable(remember(s.view) { GinView.from(s.view) }, s, vm, leave)
+                    VoiceLayer(vm, s.opponent)
+                }
+                RamicubeDef.id -> {
+                    RamiTable(remember(s.view) { RamiView.from(s.view) }, s, vm, leave)
+                    VoiceLayer(vm, s.opponent, VoiceSpot(62, 6, textAfter = true))
+                }
+                // Tous les autres jeux partagent le même écran.
+                else -> Tables.find(s.gameId)?.let { layout ->
+                    SceneTable(layout, s, vm, leave)
+                    VoiceLayer(vm, s.opponent, VoiceSpot(62, 6, textAfter = true))
+                }
             }
         }
     }

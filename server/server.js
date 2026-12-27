@@ -8,6 +8,7 @@ const { WebSocketServer } = require('ws');
 const { createHub } = require('./lib/hub');
 const { createPusher } = require('./lib/push');
 const { createStore } = require('./lib/store');
+const { createVoice } = require('./lib/voice');
 
 const digest = (value) => createHash('sha256').update(String(value)).digest();
 const MAX_FAILURES = 10;
@@ -22,8 +23,8 @@ const PAGES = {
   '/site/outfit_600.ttf': ['outfit_600.ttf', 'font/ttf'],
 };
 
-const createServer = ({ password, dataDir, appDir = path.join(__dirname, 'app'), pusher = null, inviteMs, log = console }) => {
-  const hub = createHub({ players: createStore(dataDir, 'joueurs.json'), pusher, inviteMs, log });
+const createServer = ({ password, dataDir, appDir = path.join(__dirname, 'app'), pusher = null, voice = null, inviteMs, log = console }) => {
+  const hub = createHub({ players: createStore(dataDir, 'joueurs.json'), pusher, voice, inviteMs, log });
   const failures = new Map(); // adresse → { count, since }
 
   /** Version de l'app embarquée dans l'image par le workflow « Publier ». */
@@ -49,7 +50,7 @@ const createServer = ({ password, dataDir, appDir = path.join(__dirname, 'app'),
       response.writeHead(200, { 'content-type': page[1], 'cache-control': pathname === '/' ? 'no-cache' : 'public, max-age=86400' });
       return fs.createReadStream(path.join(SITE, page[0])).pipe(response);
     }
-    if (pathname === '/health') return json(response, 200, { ok: true, push: Boolean(pusher) });
+    if (pathname === '/health') return json(response, 200, { ok: true, push: Boolean(pusher), voice: Boolean(voice) });
     // Sans mot de passe : l'app doit pouvoir se mettre à jour même si on ne joue qu'en local.
     if (pathname === '/api/app/version') {
       const r = release();
@@ -146,9 +147,11 @@ const createServer = ({ password, dataDir, appDir = path.join(__dirname, 'app'),
 if (require.main === module) {
   const { TEST_PASSWORD = '', PORT = '47310', DATA_DIR = './data', FIREBASE_CREDENTIALS_BASE64 = '' } = process.env;
   if (!TEST_PASSWORD) console.error('TEST_PASSWORD manquant : le jeu en ligne sera refusé à tout le monde');
+  const { LIVEKIT_URL = '', LK_API_KEY = '', LK_API_SECRET = '' } = process.env;
   const pusher = createPusher(FIREBASE_CREDENTIALS_BASE64);
-  createServer({ password: TEST_PASSWORD, dataDir: DATA_DIR, pusher })
-    .listen(Number(PORT), () => console.log(`Jeux à 2 : port ${PORT}, notifications ${pusher ? 'actives' : 'inactives'}`));
+  const voice = createVoice({ url: LIVEKIT_URL, apiKey: LK_API_KEY, apiSecret: LK_API_SECRET });
+  createServer({ password: TEST_PASSWORD, dataDir: DATA_DIR, pusher, voice })
+    .listen(Number(PORT), () => console.log(`Jeux à 2 : port ${PORT}, notifications ${pusher ? 'actives' : 'inactives'}, appel audio ${voice ? 'actif' : 'inactif'}`));
 }
 
 module.exports = { createServer };

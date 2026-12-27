@@ -126,6 +126,13 @@ fun Stage(veil: Brush? = null, veilAlpha: () -> Float = { 1f }, content: @Compos
         translate((size.width - s.width) / 2, (size.height - s.height) / 2) { with(scene) { draw(s) } }
         veil?.let { drawRect(it, alpha = veilAlpha()) }
     }
+    StageLayer(content)
+}
+
+/** La scène seule, sans décor : pour poser quelque chose par-dessus une table, aux mêmes coordonnées. */
+@Composable
+fun StageLayer(content: @Composable BoxScope.() -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val scale = minOf(constraints.maxWidth / STAGE_W.toFloat(), constraints.maxHeight / STAGE_H.toFloat())
     CompositionLocalProvider(LocalDensity provides Density(scale, 1f)) {
         Box(Modifier.align(Alignment.Center).requiredSize(STAGE_W.dp, STAGE_H.dp), content = content)
     }
@@ -197,7 +204,11 @@ enum class Glow(val light: Color, val main: Color, val deep: Color, val edge: Co
 
 /** Grande action de la table : halo qui respire, reflet qui passe, texte rond cerclé. */
 @Composable
-fun ActionButton(label: String, glow: Glow, modifier: Modifier = Modifier, detail: String? = null, enabled: Boolean = true, onClick: () -> Unit) {
+fun ActionButton(
+    label: String, glow: Glow, modifier: Modifier = Modifier, detail: String? = null, enabled: Boolean = true,
+    /** Taille des textes, pour qu'un mot long tienne ; null pour la taille habituelle. */
+    labelSize: Float? = null, detailSize: Float = 13f, onClick: () -> Unit,
+) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val time = rememberInfiniteTransition(label = "action")
@@ -243,8 +254,8 @@ fun ActionButton(label: String, glow: Glow, modifier: Modifier = Modifier, detai
         contentAlignment = Alignment.Center,
     ) {
         Column(Modifier.offset(y = sink), horizontalAlignment = Alignment.CenterHorizontally) {
-            PointsText(label, if (detail == null) 22f else 20f, outline = glow.edge)
-            detail?.let { PointsText(it, 13f, outline = glow.edge) }
+            PointsText(label, labelSize ?: if (detail == null) 22f else 20f, outline = glow.edge)
+            detail?.let { PointsText(it, detailSize, outline = glow.edge) }
         }
     }
 }

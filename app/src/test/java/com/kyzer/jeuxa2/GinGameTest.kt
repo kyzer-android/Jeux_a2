@@ -92,6 +92,41 @@ class GinGameTest {
         assertEquals(0, g.view(1).scoreBefore(1))
     }
 
+    @Test fun `rejeter la derniere carte morte fait gin tout seul`() {
+        val g = rigged(gin + 40, junk)
+        assertTrue(g.act(0, a("discard", 40)))
+        val v = g.view(1)
+        assertEquals(Phase.HAND_OVER, v.phase)
+        assertEquals("gin", v.result!!.type)
+        assertEquals(0, v.result!!.knocker)
+        assertEquals(Melds.best(junk).deadwood + 25, v.scores[0])
+        // Annonce comme une frappe : l'ecran montre "Gin !" chez les deux joueurs.
+        assertEquals("knock", v.eventType)
+    }
+
+    @Test fun `un simple rejet a dix points ou moins ne frappe pas tout seul`() {
+        // Sans le 4 de pique mais avec un 6 isole : 6 points morts, au joueur de decider.
+        val g = rigged(gin - 3 + 18 + 40, junk)
+        assertTrue(g.act(0, a("discard", 40)))
+        assertNull(g.view(0).result)
+        assertEquals(1, g.view(0).turn)
+    }
+
+    @Test fun `gin sur la derniere carte du talon, avant la main nulle`() {
+        val g = rigged(gin + 40, junk, stock = 2)
+        assertTrue(g.act(0, a("discard", 40)))
+        assertEquals("gin", g.view(0).result!!.type)
+    }
+
+    @Test fun `le bouton gin passe avant une frappe a quelques points`() {
+        val hand = gin + 18
+        assertEquals(18, Melds.knockCard(hand, null, preferred = 3))
+        // Meme gin avec deux cartes possibles, ou pas de gin : le choix du joueur est respecte.
+        val low = gin - 3 + 18 + 13
+        assertEquals(13, Melds.knockCard(low, null, preferred = 13))
+        assertEquals(18, Melds.knockCard(low, null, preferred = 40))
+    }
+
     @Test fun `frappe refusee au-dessus de dix`() {
         val g = rigged(junk + 40, gin)
         assertFalse(g.act(0, a("knock", 40)))
@@ -166,7 +201,7 @@ class GinGameTest {
         }
     }
 
-    @Test fun `le temps ecoule joue toujours un coup legal, sans jamais frapper`() {
+    @Test fun `le temps ecoule joue toujours un coup legal, sans jamais frapper au-dessus de zero`() {
         repeat(100) { n ->
             val g = GinGame(random = Random(n.toLong()))
             var turns = 0
@@ -176,7 +211,7 @@ class GinGameTest {
                 assertNotEquals(key, g.turnKey)
                 check(++turns < 100)
             }
-            assertEquals("void", g.view(0).result!!.type)
+            assertTrue(g.view(0).result!!.type in listOf("void", "gin"))
         }
     }
 
