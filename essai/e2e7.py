@@ -36,6 +36,9 @@ def bouton(v,id):
 def glisse(v,a,b):
     p,q=pt(v,a),pt(v,b); assert p and q,(a,b,v["tap"]); adb("shell","input","swipe",*(str(round(z)) for z in (X(p[0]),Y(p[1]),X(q[0]),Y(q[1]))),"320")
 stats={}
+def garde(nom):
+    """Range tout de suite les captures sur la branche : rien n'est perdu si la suite se bloque."""
+    subprocess.run("cp /tmp/journal.txt essai/journal.txt; git config user.name essai; git config user.email essai@users.noreply.github.com; git add -f essai/*.png essai/journal.txt; git commit -qm 'Captures "+nom+"'; git push -q",shell=True,timeout=90,stdin=subprocess.DEVNULL)
 def joue(J,v):
     """Fait a l'ecran le coup que le bot conseille. Renvoie la table suivante, ou leve une erreur si rien ne bouge."""
     g,b,m=v["game"],v["bot"],v["move"]; t=b["t"]; G=random.random()<.35; how="touche"
@@ -186,7 +189,9 @@ for nom,titre,but,d in J7:
     try: partie(nom,titre,but,d,(3,))
     except Exception:
         ko.append(nom); traceback.print_exc(); shot("ECHEC-"+nom); echelle("0"); adb("shell","am","force-stop",PKG); rotate(0); start(); time.sleep(4)
+    garde(nom)
 print("== local",flush=True)
 try: local()
 except Exception: ko.append("local"); traceback.print_exc(); shot("ECHEC-local")
 print("gestes :",stats); print("ECHECS :",ko or 0)
+journal.p.kill(); adb("forward","--remove-all"); garde("fin"); os._exit(0)

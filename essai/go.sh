@@ -1,3 +1,5 @@
-timeout 3300 python3 -u essai/e2e7.py > essai/journal.txt 2>&1
-adb logcat -d -s AndroidRuntime:E | tail -60 >> essai/journal.txt
+timeout -k 10 2700 python3 -u essai/e2e7.py > /tmp/journal.txt 2>&1 < /dev/null
+pkill -f "adb logcat"; pkill -f screenrecord
+timeout 20 adb logcat -d -s AndroidRuntime:E | tail -60 >> /tmp/journal.txt
+cp /tmp/journal.txt essai/journal.txt
 true
