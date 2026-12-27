@@ -1,0 +1,192 @@
+"""Essai des sept nouveaux jeux sur l'emulateur : un joueur automatique touche l'ecran, d'apres ce que dit la table (journal TABLE)."""
+import json,socket,subprocess,threading,time,os,traceback,random
+src=open("essai/e2e.py").read()
+exec(src[:src.index("class LanBot:")])          # outils : adb, shot, nodes, find, tap, field, start, rotate
+exec(src[src.index("def echelle(v):"):src.index("def dos(name")])
+X=lambda x:31+x*2.7692
+Y=lambda y:y*2.7692
+import queue
+class Journal:
+    """Derniere table annoncee par l'app."""
+    def __init__(s):
+        adb("logcat","-c"); adb("logcat","-G","16M"); s.last=None; s.n=0
+        s.p=subprocess.Popen(["adb","logcat","-v","raw","-s","TABLE:I"],stdout=subprocess.PIPE,text=True,errors="replace"); threading.Thread(target=s.read,daemon=True).start()
+    def read(s):
+        for l in s.p.stdout:
+            if l.startswith("{"):
+                try: s.last=json.loads(l); s.n+=1
+                except ValueError: print("ligne coupee",len(l),flush=True)
+    def wait(s,ok,t=12):
+        end=time.time()+t
+        while time.time()<end:
+            v=s.last
+            if v and ok(v): return v
+            time.sleep(.05)
+        return None
+def t_(x,y): adb("shell","input","tap",str(round(X(x))),str(round(Y(y))))
+def pt(v,k):
+    q=v["tap"].get(k) or v["tap"].get("!"+k)
+    return q and tuple(map(int,q.split(",")))
+def touche(v,k):
+    q=pt(v,k)
+    if not q: raise AssertionError(f"{v['game']} : {k} n'est pas touchable, {v['tap']}")
+    t_(*q)
+def bouton(v,id):
+    a=v["acts"]; assert id in a,(f"{v['game']} : bouton {id} absent",a,v["ids"],v["prompt"]); i=a.index(id); t_(791,380-31-(len(a)-1-i)*71)
+def glisse(v,a,b):
+    p,q=pt(v,a),pt(v,b); assert p and q,(a,b,v["tap"]); adb("shell","input","swipe",*(str(round(z)) for z in (X(p[0]),Y(p[1]),X(q[0]),Y(q[1]))),"320")
+stats={}
+def joue(J,v):
+    """Fait a l'ecran le coup que le bot conseille. Renvoie la table suivante, ou leve une erreur si rien ne bouge."""
+    g,b,m=v["game"],v["bot"],v["move"]; t=b["t"]; G=random.random()<.35; how="touche"
+    choisi=lambda n: J.wait(lambda z:len(z["ids"])>=n and z["move"]==m,4) or J.last
+    if g=="awale": k=f"h{b['h']}"; touche(v,k); w=choisi(1); touche(w,k) if G else bouton(w,"sow")
+    elif g=="othello": k=f"p{b['c']}"; touche(v,k); w=choisi(1); touche(w,k) if G else bouton(w,"put")
+    elif g=="backgammon":
+        if t!="move": 
+            if t=="double": tap("Doubler")
+            else: bouton(v,t)
+        else:
+            f=f"p{b['from']}"
+            if G and b["from"]<25 and v["ids"]!=[f]:
+                men=[k for k,q in v["tap"].items() if k.startswith("m") and pt(v,f) and abs(int(q.split(",")[0])-pt(v,f)[0])<9 and abs(int(q.split(",")[1])-pt(v,f)[1])<95]
+                if men: touche(v,men[0]); how="pion"
+                else: touche(v,f)
+            elif v["ids"]!=[f] and b["from"]<25: touche(v,f)
+            w=J.wait(lambda z:f"p{b['to']}" in z["tap"] and z["move"]==m and (b["from"]==25 or f in z["ids"]),4) or J.last
+            touche(w,f"p{b['to']}")
+    elif g=="jaipur":
+        kind=lambda c:[6,12,18,26,34,44,55].index(next(e for e in (6,12,18,26,34,44,55) if c<e))
+        cards={int(k[1:]):tuple(map(int,q.split(","))) for k,q in v["tap"].items() if k[0]=="c"}
+        main={c for c,q in cards.items() if q[1]>250 and q[0]<600}
+        if t=="take": touche(v,f"c{b['c']}"); w=choisi(1); bouton(w,"take")
+        elif t=="camels": touche(v,"c"+str(next(c for c,q in cards.items() if q[1]<200 and kind(c)==6))); w=choisi(1); bouton(w,"camels")
+        elif t=="sell":
+            mine=[c for c in main if kind(c)==b["k"]]; touche(v,f"c{min(mine)}"); w=choisi(len(mine)); trop=len(mine)-b["n0"]
+            for c in sorted(mine)[:trop]:
+                n0=len(w["ids"]); touche(w,f"c{c}"); w=J.wait(lambda z:len(z["ids"])==n0-1 and z["move"]==m,4) or J.last
+            bouton(w,"sell")
+        else:
+            w=v
+            for i,c in enumerate(b["take"]): touche(w,f"c{c}"); w=choisi(i+1)
+            for c in b["give"]:
+                n0=len(w["ids"]); touche(w,f"c{c}"); w=J.wait(lambda z:len(z["ids"])==n0+1 and z["move"]==m,4) or J.last
+            bouton(w,"swap")
+    elif g=="skip-bo":
+        if t=="pass": bouton(v,"pass")
+        else:
+            c=f"c{b['c']}"; z=f"p{b['p']}" if t=="play" else f"d{b['d']}"
+            if G: glisse(v,c,z); how="glisse"
+            else: touche(v,c); w=choisi(1); touche(w,z)
+    elif g=="phase-10":
+        if t in ("stock","take"): touche(v,"stock" if t=="stock" else "defausse")
+        elif t=="lay": bouton(v,"lay")
+        else:
+            c=f"c{b['c']}"; z="defausse" if t=="discard" else f"g{b['o']}-{b['g']}"
+            if G: glisse(v,c,z); how="glisse"
+            else: touche(v,c); w=J.wait(lambda q:c in q["ids"] and q["move"]==m,4) or J.last; touche(w,z)
+    elif g=="cribbage":
+        if t=="crib":
+            for i,c in enumerate(b["c"]): touche(J.last,f"c{c}"); w=choisi(i+1)
+            bouton(w,"crib")
+        else:
+            c=f"c{b['c']}"
+            if G: glisse(v,c,"tapis"); how="glisse"
+            else: touche(v,c); w=choisi(1); bouton(w,"card")
+    n=J.wait(lambda z:z["move"]!=m,6)
+    if not n: raise AssertionError(f"{g} : le coup {b} ({how}) n'a rien fait. Choix {J.last['ids']}, {J.last['prompt']}")
+    stats.setdefault(g,{}).setdefault(how,0); stats[g][how]+=1; return n
+def partie(nom,titre,but,duree,cliches=(4,)):
+    """Joue une partie contre le bot jusqu'a une fin de manche, ou jusqu'au bout du temps."""
+    J=journal; J.last=None; rotate(0)
+    tap("Contre le bot"); find("Temps par tour"); tap(titre,exact=True); time.sleep(.5)
+    if but: tap(but,exact=True)
+    tap("Sans limite"); echelle("1"); film=Film(); q=time.time(); tap("Jouer",exact=True)
+    v=J.wait(lambda z:z["game"]==nom and z["dealt"],20); assert v,"la table ne s'affiche pas"
+    time.sleep(1); shot(nom+"-debut"); coups=0; rates=0; end=time.time()+duree; fin=False; t1=None
+    while time.time()<end:
+        v=J.wait(lambda z:z["end"] or (z["mine"] and z["dealt"] and not z["sent"] and "bot" in z),25)
+        if not v: raise AssertionError(f"{nom} : plus rien ne bouge, {J.last}")
+        if v["end"]: fin=True; break
+        time.sleep(.15); v=J.last
+        if v["end"] or not v["mine"] or "bot" not in v: continue
+        if coups in cliches:
+            shot(f"{nom}-coup{coups}")
+            if t1 is None: t1=time.time()
+        try: joue(J,v); coups+=1
+        except AssertionError as e:
+            rates+=1; print("RATE",e,flush=True); shot(f"{nom}-rate{rates}")
+            if rates>=4: raise
+            t_(424,240); time.sleep(1)
+    if fin: time.sleep(5); shot(nom+"-fin"); 
+    film.stop(); film.planche(nom+"-debut",q+.5,6,2,4)
+    if t1: film.planche(nom+"-coup",t1-.2,5,4,5)
+    print(f"{nom} : {coups} coups joues a l'ecran, {rates} rates, fin de manche {'vue' if fin else 'PAS ATTEINTE'}, scores {J.last['scores']}",flush=True)
+    if fin and not find_("Revanche"):
+        tap("Manche suivante"); v=J.wait(lambda z:z["hand"]==2 and z["dealt"],20); assert v,"la manche suivante ne part pas"; time.sleep(1.5); shot(nom+"-manche2"); echelle("0"); adb("shell","input","keyevent","4"); tap("Quitter",exact=True)
+    elif fin: echelle("0"); tap("Quitter",exact=True)
+    else: echelle("0"); adb("shell","input","keyevent","4"); 
+    time.sleep(1)
+    if seek("Quitter la partie"): tap("Quitter",exact=True)
+    find("Jouer en local"); assert fin,"fin de manche pas atteinte"
+def find_(t): return seek(t,True)
+class Voisin:
+    """Telephone voisin qui joue a Othello en local, comme invite."""
+    D=[(a,b) for a in (-1,0,1) for b in (-1,0,1) if a or b]
+    me=dict(v=1,id="voisin",name="Louise",avatar="koala")
+    def __init__(s): s.srv=socket.create_server(("0.0.0.0",47801)); s.view=None; threading.Thread(target=s.loop,daemon=True).start()
+    def loop(s):
+        while True:
+            c,_=s.srv.accept(); m=json.loads(c.makefile().readline())
+            if m["t"]=="who": c.sendall((json.dumps(dict(s.me,t="me",port=47801))+"\n").encode()); c.close()
+            elif m["t"]=="invite": print("invitation :",{k:m[k] for k in m if k in("game","target")},flush=True); s.game=m["port"]; time.sleep(3); c.sendall(b'{"t":"accept"}\n'); time.sleep(.3); c.close(); s.join()
+    def join(s):
+        adb("forward",f"tcp:{s.game}",f"tcp:{s.game}"); k=s.k=socket.create_connection(("127.0.0.1",s.game)); s.send(t="hello",**s.me)
+        def ping():
+            try:
+                while s.k is k: time.sleep(1); s.send(t="beat")
+            except OSError: pass
+        threading.Thread(target=s.read,args=(k,),daemon=True).start(); threading.Thread(target=ping,daemon=True).start()
+    def send(s,**m): s.k.sendall((json.dumps(m)+"\n").encode())
+    def legal(s,b,c):
+        o=[]
+        for i in range(64):
+            if b[i]: continue
+            for a,d in s.D:
+                r,q,n=i//8+a,i%8+d,0
+                while 0<=r<8 and 0<=q<8 and b[r*8+q]==3-c: r+=a; q+=d; n+=1
+                if n and 0<=r<8 and 0<=q<8 and b[r*8+q]==c: o.append(i); break
+        return o
+    def read(s,k):
+        try:
+            for l in k.makefile():
+                m=json.loads(l)
+                if m["t"]!="state": continue
+                v=s.view=m["view"]
+                if v["phase"]!="PLAY" or v["turn"]!=1: continue
+                time.sleep(.4); s.send(t="act",a={"t":"put","c":random.choice(s.legal(v["board"],1 if v["starter"]==1 else 2)),"n":v["turnNo"]})
+        except (OSError,ValueError): pass
+def local():
+    """Othello avec un telephone voisin : invitation, partie, abandon puis reprise."""
+    J=journal; rotate(0); tap("Jouer en local"); find("Recherche"); tap("Othello",exact=True); time.sleep(.5); shot("local-choix"); tap("Il n'apparaît pas"); field("Adresse de l'autre téléphone","10.0.2.2"); tap("Chercher",exact=True); find("Louise"); J.last=None; tap("Inviter",exact=True)
+    assert J.wait(lambda z:z["game"]=="othello",30),"pas de table"; time.sleep(1); shot("local-othello")
+    for _ in range(4):
+        v=J.wait(lambda z:z["mine"] and not z["sent"] and "bot" in z,15); assert v,"tour jamais venu"; joue(J,v)
+    time.sleep(1.5); avant=voisin.view["board"]; adb("shell","input","keyevent","4"); find("gardée sur"); tap("Quitter",exact=True); tap("Jouer en local"); find("Reprendre"); shot("local-reprise"); J.last=None; tap("Reprendre",exact=True)
+    assert J.wait(lambda z:z["game"]=="othello",30); time.sleep(1); n=sum(1 for z in voisin.view["board"] if z); print("reprise :",sum(1 for z in avant if z),"pions avant,",n,"apres",flush=True); assert n>=sum(1 for z in avant if z)
+    v=J.wait(lambda z:z["mine"] and not z["sent"] and "bot" in z,15); joue(J,v); shot("local-apres-reprise"); adb("shell","input","keyevent","4"); tap("Quitter",exact=True); find("Jouer en local")
+
+apkdir="app/build/outputs/apk/debug/"; apk=apkdir+[f for f in os.listdir(apkdir) if f.endswith(".apk")][0]
+adb("shell","settings","put","secure","immersive_mode_confirmations","confirmed"); print(adb("install","-r",apk)); start(); find("Crée ton joueur",wait=60)
+field("Ton prénom","Mathieu"); tap("renard",exact=True); tap("C'est parti"); find("Jouer en local"); tap("Contre le bot"); find("Temps par tour"); shot("choix-portrait"); rotate(1); shot("choix-paysage"); tap("Retour",exact=True); find("Jouer en local"); rotate(0)
+journal=Journal(); voisin=Voisin(); ko=[]
+J7=[("othello","Othello","1 manche",260),("awale","Awalé","1 manche",300),("cribbage","Cribbage","61",200),("jaipur","Jaipur","2 sceaux",260),("phase-10","Phase 10","10 phases",260),("skip-bo","Skip-Bo","10 cartes",330),("backgammon","Backgammon","3",420)]
+for nom,titre,but,d in J7:
+    print("==",nom,flush=True)
+    try: partie(nom,titre,but,d,(3,))
+    except Exception:
+        ko.append(nom); traceback.print_exc(); shot("ECHEC-"+nom); echelle("0"); adb("shell","am","force-stop",PKG); rotate(0); start(); time.sleep(4)
+print("== local",flush=True)
+try: local()
+except Exception: ko.append("local"); traceback.print_exc(); shot("ECHEC-local")
+print("gestes :",stats); print("ECHECS :",ko or 0)

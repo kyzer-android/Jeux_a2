@@ -152,6 +152,20 @@ fun SceneTable(layout: Layout, s: SessionState.Playing, vm: AppViewModel, onLeav
         }
     }
 
+    // Branche d'essai seulement : dit au robot ce qui est à l'écran.
+    LaunchedEffect(table, dealt, sent) {
+        val j = org.json.JSONObject().put("game", s.gameId).put("move", c.moveNo).put("turn", c.turnNo).put("hand", c.handNo).put("stage", c.stage.name).put("mine", table.me.active).put("dealt", dealt).put("sent", sent)
+            .put("ids", org.json.JSONArray(ids)).put("prompt", table.prompt).put("scores", org.json.JSONArray(c.scores)).put("end", table.end != null)
+            .put("acts", org.json.JSONArray(table.acts.map { (if (it.on) "" else "-") + it.id }))
+            .put("tap", org.json.JSONObject().apply {
+                table.zones.filter { it.tap }.forEach { put(it.id, "${(it.x + it.w / 2).toInt()},${(it.y + it.h / 2).toInt()}") }
+                table.zones.filter { !it.tap }.forEach { put("!" + it.id, "${(it.x + it.w / 2).toInt()},${(it.y + it.h / 2).toInt()}") }
+                table.sprites.filter { it.tap || it.drag }.forEach { put(it.key, "${it.x.toInt()},${it.y.toInt()}") }
+            })
+        layout.def.bot?.play(s.view)?.let { a -> if (a.optJSONArray("g") != null) a.remove("g"); j.put("bot", a) }
+        android.util.Log.i("TABLE", j.toString())
+    }
+
     fun apply(n: Next) {
         ids = n.pick.ids
         sort = n.pick.sort
