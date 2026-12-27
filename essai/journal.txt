@@ -38,3 +38,13 @@ film cribbage-debut 1.6
 film cribbage-coup 25.1
 cribbage : 5 coups joues a l'ecran, 0 rates, fin de manche vue, scores [9, 11]
 capture 15 cribbage-manche2
+== jaipur
+capture 16 jaipur-debut
+RANGE jaipur [3, 10, 23, 25] -> [10, 23, 25, 3]
+capture 17 jaipur-range
+capture 18 jaipur-coup3
+capture 19 jaipur-fin
+film jaipur-debut 1.6
+film jaipur-coup 23.1
+jaipur : 21 coups joues a l'ecran, 0 rates, fin de manche vue, scores [1, 0]
+capture 20 jaipur-manche2
