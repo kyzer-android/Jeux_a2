@@ -8,3 +8,11 @@ capture 5 skip-bo-fin
 film skip-bo-debut 1.6
 film skip-bo-coup 13.8
 skip-bo : 58 coups joues a l'ecran, 0 rates, fin de manche vue, scores [0, 1]
+== phase-10
+capture 6 phase-10-debut
+capture 7 phase-10-coup3
+capture 8 phase-10-fin
+film phase-10-debut 1.6
+film phase-10-coup 12.1
+phase-10 : 31 coups joues a l'ecran, 0 rates, fin de manche vue, scores [1, 1]
+capture 9 phase-10-manche2
