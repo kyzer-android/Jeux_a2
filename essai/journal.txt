@@ -57,3 +57,10 @@ capture 24 skip-bo-fin
 film skip-bo-debut 1.6
 film skip-bo-coup 22.0
 skip-bo : 22 coups joues a l'ecran, 0 rates, fin de manche vue, scores [0, 1]
+== gin
+capture 25 gin-debut
+gin range [26, 1, 15, 42, 17, 7, 47, 35, 37, 24] -> [1, 15, 42, 26, 17, 7, 47, 35, 37, 24]
+gin-rami : ['passe', 'pioche glissee', 'rejet glisse', 'pioche glissee', 'rejet glisse', 'pioche glissee', 'rejet glisse', 'pioche glissee', 'rejet glisse', 'pioche glissee', 'rejet glisse']
+capture 26 gin-suite
+gestes : {'phase-10': {'pioche glissee': 1}, 'cribbage': {'crib glisse': 1, 'touche': 2, 'glisse': 2}, 'jaipur': {'touche': 21}, 'skip-bo': {'touche': 10, 'glisse': 12}}
+ECHECS : ['phase-10']
