@@ -15,3 +15,11 @@ capture 8 awale-fin
 film awale-debut 1.6
 film awale-coup 18.7
 awale : 71 coups joues a l'ecran, 0 rates, fin de manche vue, scores [1, 0]
+== cribbage
+capture 9 cribbage-debut
+capture 10 cribbage-coup3
+capture 11 cribbage-fin
+film cribbage-debut 1.6
+film cribbage-coup 14.2
+cribbage : 5 coups joues a l'ecran, 0 rates, fin de manche vue, scores [18, 11]
+capture 12 cribbage-manche2
