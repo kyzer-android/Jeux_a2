@@ -8,3 +8,10 @@ capture 5 othello-fin
 film othello-debut 1.6
 film othello-coup 15.9
 othello : 29 coups joues a l'ecran, 0 rates, fin de manche vue, scores [0, 1]
+== awale
+capture 6 awale-debut
+capture 7 awale-coup3
+capture 8 awale-fin
+film awale-debut 1.6
+film awale-coup 18.7
+awale : 71 coups joues a l'ecran, 0 rates, fin de manche vue, scores [1, 0]
