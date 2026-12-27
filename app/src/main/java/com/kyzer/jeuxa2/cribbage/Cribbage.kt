@@ -127,7 +127,7 @@ class CribbageGame(target: Int = 121, random: Random = Random()) : RoundGame(tar
             val won = peg(who, points)
             steps.put(
                 JSONObject().put("who", who).put("cards", cards.sortedBy { it.rank }.json()).put("crib", isCrib).put("points", points)
-                    .put("lines", JSONArray(lines.map { "${it.text} ${it.points}" }))
+                    .put("lines", JSONArray(lines.map { "${it.text} : ${it.points}" }))
             )
             if (won) break
         }
