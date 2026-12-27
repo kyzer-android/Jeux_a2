@@ -44,3 +44,11 @@ Traceback (most recent call last):
 AssertionError: skip-bo : le coup {'t': 'play', 'c': 77, 'p': 1} (touche) n'a rien fait. Choix [], Joue une carte
 capture 19 ECHEC-skip-bo
 
+== backgammon
+capture 20 backgammon-debut
+capture 21 backgammon-coup3
+capture 22 backgammon-fin
+film backgammon-debut 1.6
+film backgammon-coup 17.0
+backgammon : 102 coups joues a l'ecran, 0 rates, fin de manche vue, scores [2, 0]
+capture 23 backgammon-manche2
