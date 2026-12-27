@@ -59,16 +59,47 @@ object Board {
     /** Resserre les rangées à la fin d'un tour. */
     fun compact(rows: Rows): Rows = fit(rows.map { row -> row.filter { it.isNotEmpty() } }.filter { it.isNotEmpty() }).first
 
-    fun without(rows: Rows, tile: Int): Rows = rows.map { row -> row.map { it - tile } }
+    private fun without(rows: Rows, tile: Int): Rows = rows.map { row -> row.map { it - tile } }
+
+    /** Retire [tile] de la table. Prise au milieu d'une suite, elle la coupe en deux. */
+    fun take(rows: Rows, tile: Int): Rows = cut(without(rows, tile), rows, tile)
+
+    /** Déplace [tile] vers la combinaison [set] de la rangée [row]. Les places sont celles de [rows], avant le coup. */
+    fun move(rows: Rows, tile: Int, row: Int, set: Int, at: Int): Rows {
+        val from = rows.getOrNull(row)?.getOrNull(set)?.indexOf(tile) ?: -1
+        return cut(insert(without(rows, tile), tile, row, set, if (from in 0 until at) at - 1 else at), rows, tile)
+    }
+
+    /** Déplace [tile], ou la combinaison [tiles] qui la suit, à part dans la rangée [row] avant la combinaison [index]. */
+    fun moveApart(rows: Rows, tile: Int, tiles: List<Int>, row: Int, index: Int): Rows = cut(add(without(rows, tile), tiles, row, index), rows, tile)
+
+    /** Coupe dans [next] la suite que [tile] a quittée. Sans effet si la tuile y est revenue : on ne retrouve plus ce reste. */
+    private fun cut(next: Rows, before: Rows, tile: Int): Rows {
+        val old = before.sets.firstOrNull { tile in it } ?: return next
+        val parts = Sets.cut(old, tile) ?: return next
+        val rest = old - tile
+        return next.map { row -> row.flatMap { if (it == rest) parts else listOf(it) } }
+    }
 
     /** Pose [tile] dans la combinaison [set] de la rangée [row], à la place [at]. Coupe une suite en deux si c'est le but du coup. */
     fun insert(rows: Rows, tile: Int, row: Int, set: Int, at: Int): Rows = rows.mapIndexed { r, line ->
-        if (r != row) line else line.flatMapIndexed { s, tiles ->
-            if (s != set) listOf(tiles) else {
-                val grown = tiles.toMutableList().apply { add(at.coerceIn(0, size), tile) }
-                if (Sets.valid(grown)) listOf(Sets.tidy(grown)) else Sets.split(grown, tile) ?: listOf(Sets.tidy(grown))
-            }
+        if (r != row || set !in line.indices) line else {
+            val grown = line[set].toMutableList().apply { add(at.coerceIn(0, size), tile) }
+            val split = if (Sets.valid(grown)) null else Sets.split(grown, tile)
+            if (split != null) line.take(set) + split + line.drop(set + 1) else bridge(line, set, grown)
         }
+    }
+
+    /** Si la tuile ajoutée comble le trou entre deux morceaux voisins dont l'un ne tient pas seul, ils se recollent. */
+    private fun bridge(line: List<List<Int>>, set: Int, grown: List<Int>): List<List<Int>> {
+        for (near in listOf(set - 1, set + 1)) {
+            val other = line.getOrNull(near)?.takeIf { it.isNotEmpty() } ?: continue
+            if (Sets.valid(grown) && Sets.valid(other)) continue
+            val whole = if (near < set) other + grown else grown + other
+            if (Sets.read(whole)?.run != true || Sets.valid(whole - (grown - line[set].toSet()).toSet())) continue
+            return line.mapIndexedNotNull { s, tiles -> if (s == set) Sets.tidy(whole) else if (s == near) null else tiles }
+        }
+        return line.mapIndexed { s, tiles -> if (s == set) Sets.tidy(grown) else tiles }
     }
 
     /**

@@ -289,14 +289,12 @@ fun RamiTable(v: RamiView, s: SessionState.Playing, vm: AppViewModel, onLeave: (
         when (target) {
             is Drop.OnRack -> {
                 slots = Rack.place(if (tile in onTable) Rack.sync(slots, v.rack.filter { it !in onTable || it == tile }) else line, tile, target.slot)
-                if (tile in onTable && inHand) show(Board.without(rows, tile))
+                if (tile in onTable && inHand) show(Board.take(rows, tile))
             }
-            is Drop.InSet -> {
-                val from = rows.getOrNull(target.row)?.getOrNull(target.set)?.indexOf(tile) ?: -1
-                val at = if (from in 0 until target.at) target.at - 1 else target.at
-                show(if (target.tiles.size > 1) Board.join(rows, target.tiles, target.row, target.set) else Board.insert(Board.without(rows, tile), tile, target.row, target.set, at))
-            }
-            is Drop.Apart -> show(Board.add(Board.without(rows, tile), target.tiles, target.row, target.index))
+            is Drop.InSet -> show(
+                if (target.tiles.size > 1) Board.join(rows, target.tiles, target.row, target.set) else Board.move(rows, tile, target.row, target.set, target.at)
+            )
+            is Drop.Apart -> show(Board.moveApart(rows, tile, target.tiles, target.row, target.index))
         }
     }
 
@@ -304,7 +302,7 @@ fun RamiTable(v: RamiView, s: SessionState.Playing, vm: AppViewModel, onLeave: (
     fun tap(tile: Int) {
         if (!playing) return
         if (tile in onTable) {
-            if (tile in v.rack) show(Board.without(rows, tile))
+            if (tile in v.rack) show(Board.take(rows, tile))
             return
         }
         val slot = line.indexOf(tile)

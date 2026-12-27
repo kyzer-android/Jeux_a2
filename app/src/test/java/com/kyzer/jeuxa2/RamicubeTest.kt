@@ -70,6 +70,60 @@ class RamicubeTest {
         assertNull(Sets.split(t("r3 r4 r5 r6 r5'"), t("r5'")[0]))
     }
 
+    private fun one(text: String) = t(text)[0]
+
+    @Test fun `prendre une tuile au milieu d'une suite la coupe en deux`() {
+        val table = rows("n1 b1 o1 | r1 r2 r3 r4 r5 r6 r7 | n9 b9 o9", "r9 r10 r11")
+        // A part, vers une autre combinaison (avant ou apres dans la meme rangee, ou ailleurs), ou de retour en main.
+        assertEquals(rows("n1 b1 o1 | r1 r2 r3 | r5 r6 r7 | n9 b9 o9", "r9 r10 r11 | r4"), Board.moveApart(table, one("r4"), t("r4"), 1, 1))
+        assertEquals(rows("n1 b1 o1 | r1 r2 r3 | r5 r6 r7 | r4 | n9 b9 o9", "r9 r10 r11"), Board.moveApart(table, one("r4"), t("r4"), 0, 2))
+        assertEquals(rows("n4 r4 b4 | r1 r2 r3 | r5 r6 r7"), Board.move(rows("n4 b4 | r1 r2 r3 r4 r5 r6 r7"), one("r4"), 0, 0, 2))
+        assertEquals(rows("r1 r2 r3 | r5 r6 r7 | n4 r4 b4"), Board.move(rows("r1 r2 r3 r4 r5 r6 r7 | n4 b4"), one("r4"), 0, 1, 2))
+        assertEquals(rows("r1 r2 r3 | r5 r6 r7"), Board.take(rows("r1 r2 r3 r4 r5 r6 r7"), one("r4")))
+        // Meme quand un morceau est trop court pour etre valable.
+        assertEquals(rows("r3 r4 | r6 r7"), Board.take(rows("r3 r4 r5 r6 r7"), one("r5")))
+        assertEquals(rows("r3 | r5"), Board.take(rows("r3 J r5"), 104))
+    }
+
+    @Test fun `pas de coupe au bout d'une suite, dans un groupe, ni si la tuile y revient`() {
+        assertEquals(rows("r2 r3 r4"), Board.take(rows("r1 r2 r3 r4"), one("r1")))
+        assertEquals(rows("r1 r2 r3"), Board.take(rows("r1 r2 r3 r4"), one("r4")))
+        assertEquals(rows("n7 b7 o7"), Board.take(rows("n7 r7 b7 o7"), one("r7")))
+        assertEquals(rows("n7 K"), Board.take(rows("n7 J K"), 104))
+        for (at in 0..5) assertEquals(rows("r3 r4 r5 r6 r7"), Board.move(rows("r3 r4 r5 r6 r7"), one("r5"), 0, 0, at))
+    }
+
+    @Test fun `combler le trou recolle les deux morceaux`() {
+        val cut = rows("n1 b1 o1 | r3 r4 | r6 r7")
+        for ((set, at) in listOf(1 to 2, 2 to 0)) for (tile in listOf("r5", "r5'"))
+            assertEquals(rows("n1 b1 o1 | r3 r4 $tile r6 r7"), Board.insert(cut, one(tile), 0, set, at))
+        assertEquals(rows("r3 J r5"), Board.insert(rows("r3 | r5"), 104, 0, 0, 1))
+        // Deux suites valables restent separees, et une voisine que rien n'obligeait a rejoindre aussi.
+        assertEquals(rows("r1 r2 r3 r4 | r5 r6 r7"), Board.insert(rows("r1 r2 r3 | r5 r6 r7"), one("r4"), 0, 0, 3))
+        assertEquals(rows("r2 r3 r4 r5 | r6"), Board.insert(rows("r3 r4 r5 | r6"), one("r2"), 0, 0, 0))
+    }
+
+    /** 20 000 deplacements au hasard : aucune tuile perdue ni doublee, et les coupes ne debordent jamais de l'ecran. */
+    @Test fun `deplacements au hasard`() {
+        val rnd = Random(7)
+        repeat(200) {
+            var table = rows("r1 r2 r3 r4 r5 r6 r7 | n9 b9 o9", "b3 b4 J b6 b7 b8 | n4 r4' b4' o4", "o1 o2 o3 o4' o5 | K n11 n12 n13")
+            val all = table.tiles.sorted()
+            repeat(100) {
+                val tile = all[rnd.nextInt(all.size)]
+                val row = rnd.nextInt(table.size)
+                val set = rnd.nextInt(table[row].size + 1)
+                table = if (set < table[row].size && rnd.nextBoolean()) Board.move(table, tile, row, set, rnd.nextInt(table[row][set].size + 1))
+                else Board.moveApart(table, tile, listOf(tile), row, set)
+                assertEquals(all, table.tiles.sorted())
+                val (fitted, zoom) = Board.fit(table)
+                assertEquals(all, fitted.tiles.sorted())
+                assertTrue(fitted.size <= zoom.rows && fitted.all { Board.width(it) <= zoom.columns })
+                table = fitted.filter { it.isNotEmpty() }
+            }
+        }
+    }
+
     @Test fun `combinaisons formees sur le chevalet`() {
         val line: List<Int?> = t("n2 r3 r4 r5") + listOf(null) + t("n7 b7 o7 r1")
         assertEquals(listOf(1..3, 5..7), Sets.formed(line))
