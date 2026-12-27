@@ -16,3 +16,14 @@ film phase-10-debut 1.6
 film phase-10-coup 12.1
 phase-10 : 31 coups joues a l'ecran, 0 rates, fin de manche vue, scores [1, 1]
 capture 9 phase-10-manche2
+== local
+capture 10 local-choix
+invitation : {'game': 'othello', 'target': 1}
+capture 11 local-othello
+capture 12 local-reprise
+capture 13 local-paysage
+invitation : {'game': 'othello', 'target': 1}
+reprise : 12 pions avant, 12 apres
+capture 14 local-apres-reprise
+gestes : {'skip-bo': {'glisse': 41, 'touche': 17}, 'phase-10': {'touche': 19, 'glisse': 12}, 'othello': {'touche': 5}}
+ECHECS : 0
