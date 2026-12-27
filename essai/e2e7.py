@@ -37,8 +37,13 @@ def glisse(v,a,b):
     p,q=pt(v,a),pt(v,b); assert p and q,(a,b,v["tap"]); adb("shell","input","swipe",*(str(round(z)) for z in (X(p[0]),Y(p[1]),X(q[0]),Y(q[1]))),"320")
 stats={}
 def etat():
+    try: print("".join(open("/tmp/logcat.txt",errors="replace").readlines()[-45:]))
+    except OSError: pass
     print(subprocess.run("free -m | sed -n 2,3p; ps -eo rss,etimes,comm --sort=-rss | head -4; sudo dmesg | grep -iE 'oom|killed|segfault|qemu' | tail -5",shell=True,capture_output=True,text=True).stdout,flush=True)
-def vivant(): return subprocess.run(["adb","get-state"],capture_output=True,text=True).stdout.strip()=="device"
+def vivant():
+    """Repond-il vraiment ? Un emulateur fige se dit encore present."""
+    try: return subprocess.run(["adb","shell","echo","oui"],capture_output=True,text=True,timeout=10).stdout.strip()=="oui"
+    except subprocess.TimeoutExpired: return False
 def ranime():
     """L'emulateur est tombe : on dit pourquoi si possible, puis on le relance avec l'app deja installee."""
     global journal
@@ -195,6 +200,7 @@ def local():
 apkdir="app/build/outputs/apk/debug/"; apk=apkdir+[f for f in os.listdir(apkdir) if f.endswith(".apk")][0]
 adb("shell","settings","put","secure","immersive_mode_confirmations","confirmed"); print(adb("install","-r",apk)); start(); find("Crée ton joueur",wait=60)
 field("Ton prénom","Mathieu"); tap("renard",exact=True); tap("C'est parti"); find("Jouer en local"); tap("Contre le bot"); find("Temps par tour"); shot("choix-portrait"); rotate(1); shot("choix-paysage"); tap("Retour",exact=True); find("Jouer en local"); rotate(0)
+subprocess.Popen("nohup sh -c 'while true; do adb wait-for-device logcat -v time \"*:W\" >> /tmp/logcat.txt; sleep 1; done' > /dev/null 2>&1 &",shell=True,stdin=subprocess.DEVNULL)
 journal=Journal(); voisin=Voisin(); ko=[]
 J7=[("jaipur","Jaipur","2 sceaux",260),("phase-10","Phase 10","10 phases",260),("skip-bo","Skip-Bo","10 cartes",330),("backgammon","Backgammon","3",420),("cribbage","Cribbage","61",120)]
 for nom,titre,but,d in J7:
@@ -205,7 +211,7 @@ for nom,titre,but,d in J7:
         if not vivant(): ranime()
         else: shot("ECHEC-"+nom); print(adb("logcat","-d","-s","AndroidRuntime:E").decode(errors="replace")[-3000:])
         echelle("0"); adb("shell","am","force-stop",PKG); rotate(0); start(); time.sleep(4)
-    etat(); garde(nom)
+    garde(nom)
 print("== local",flush=True)
 try: local()
 except Exception: ko.append("local"); traceback.print_exc(); shot("ECHEC-local")
