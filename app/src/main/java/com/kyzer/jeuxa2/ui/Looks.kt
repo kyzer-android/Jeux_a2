@@ -1,26 +1,33 @@
 package com.kyzer.jeuxa2.ui
 
+import android.util.LruCache
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas as Easel
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
@@ -34,6 +41,8 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.kyzer.jeuxa2.R
 import com.kyzer.jeuxa2.jaipur.ARGENT
@@ -51,6 +60,8 @@ import com.kyzer.jeuxa2.scene.Art
 import com.kyzer.jeuxa2.scene.Backdrop
 import com.kyzer.jeuxa2.scene.Layout
 import com.kyzer.jeuxa2.scene.Look
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 val Art.res: Int
     get() = when (this) {
@@ -119,7 +130,36 @@ fun LookView(look: Look, modifier: Modifier = Modifier, edge: Color? = null, mea
             }
             Image(painterResource(look.art.res), name, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
         }
-        else -> Canvas(modifier.semantics { contentDescription = name }) {
+        else -> Spacer(modifier.semantics { contentDescription = name }.drawWithCache {
+            val image = if (size.width < 1f) null else picture(look, edge, size, measurer, layoutDirection)
+            onDrawBehind { if (image != null) drawImage(image, Offset(-size.width * SIDE, -size.width * SIDE)) }
+        })
+    }
+}
+
+/** Marges d'une image autour de l'objet, en largeurs d'objet : son ombre et l'épaisseur des piles de jetons dépassent. */
+private const val SIDE = .12f
+private const val FOOT = .36f
+
+private data class Shot(val look: Look, val edge: Color?, val width: Int, val height: Int)
+
+/** Les objets déjà dessinés, 32 Mo au plus. */
+private val shots = object : LruCache<Shot, ImageBitmap>(32 * 1024) {
+    override fun sizeOf(key: Shot, value: ImageBitmap) = value.width * value.height / 256 + 1
+}
+
+/**
+ * Dessine l'objet une seule fois, par le processeur, puis le garde comme image : la carte graphique n'a plus qu'à la déplacer.
+ * Refaire ces dessins à chaque image coûtait cher, et la table de Jaipur faisait planter l'émulateur.
+ */
+private fun Density.picture(look: Look, edge: Color?, box: Size, measurer: TextMeasurer, direction: LayoutDirection): ImageBitmap {
+    val key = Shot(look, edge, box.width.roundToInt(), box.height.roundToInt())
+    shots.get(key)?.let { return it }
+    val side = box.width * SIDE
+    val foot = box.width * FOOT
+    val image = ImageBitmap(ceil(box.width + side * 2).toInt(), ceil(box.height + side + foot).toInt())
+    CanvasDrawScope().draw(this, direction, Easel(image), Size(box.width + side * 2, box.height + side + foot)) {
+        inset(side, side, side, foot) {
             when (look) {
                 is Look.Number -> numberCard(look, measurer, edge)
                 is Look.Phase -> phaseCard(look.card, measurer, edge)
@@ -131,6 +171,8 @@ fun LookView(look: Look, modifier: Modifier = Modifier, edge: Color? = null, mea
             }
         }
     }
+    shots.put(key, image)
+    return image
 }
 
 /** Ce que lit un lecteur d'écran. */
