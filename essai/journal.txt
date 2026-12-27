@@ -52,3 +52,11 @@ film backgammon-debut 1.6
 film backgammon-coup 17.0
 backgammon : 102 coups joues a l'ecran, 0 rates, fin de manche vue, scores [2, 0]
 capture 23 backgammon-manche2
+== cribbage
+capture 24 cribbage-debut
+capture 25 cribbage-coup3
+capture 26 cribbage-fin
+film cribbage-debut 1.6
+film cribbage-coup 14.9
+cribbage : 5 coups joues a l'ecran, 0 rates, fin de manche vue, scores [8, 14]
+capture 27 cribbage-manche2
