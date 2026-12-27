@@ -60,3 +60,21 @@ film cribbage-debut 1.6
 film cribbage-coup 14.9
 cribbage : 5 coups joues a l'ecran, 0 rates, fin de manche vue, scores [8, 14]
 capture 27 cribbage-manche2
+== local
+capture 28 local-choix
+invitation : {'game': 'othello', 'target': 1}
+capture 29 local-othello
+capture 30 INTROUVABLE
+['Jouer en local', 'Retour', 'Louise', 'À côté de toi', 'À quoi jouer ?', 'valet de pique', 'dame de cœur', 'Gin rami', '7 rouge', '7 bleu', 'joker', 'Ramicube', 'graine1', 'graine2', 'graine3', 'graine1', 'graine2', 'Awalé', 'noir', 'blanc', 'Othello', 'ivoire', 'bordeaux', 'de5', 'Backgammon', 'Diamant', 'Chameau', 'Jaipur', '11', 'joker', '10 rouge', 'joker', '5 de pique', 'valet de cœur']
+Traceback (most recent call last):
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e7.py", line 218, in <module>
+    try: local()
+         ~~~~~^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e7.py", line 196, in local
+    time.sleep(1.5); avant=voisin.view["board"]; adb("shell","input","keyevent","4"); find("gardée sur"); tap("Quitter",exact=True); tap("Jouer en local"); find("Reprendre"); shot("local-reprise"); J.last=None; tap("Reprendre",exact=True)
+                                                                                                                                                            ~~~~^^^^^^^^^^^^^
+  File "<string>", line 25, in find
+AssertionError: introuvable : Reprendre
+capture 31 ECHEC-local
+gestes : {'jaipur': {'touche': 24}, 'phase-10': {'touche': 20, 'glisse': 3}, 'skip-bo': {'glisse': 10, 'touche': 28}, 'backgammon': {'touche': 78, 'pion': 24}, 'cribbage': {'touche': 5}, 'othello': {'touche': 4}}
+ECHECS : ['skip-bo', 'local']
