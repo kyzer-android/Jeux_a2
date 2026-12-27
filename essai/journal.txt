@@ -3,35 +3,33 @@ capture 1 choix-portrait
 capture 2 choix-paysage
 == phase-10
 capture 3 phase-10-debut
-RANGE phase-10 [72, 50, 3, 63, 39, 29, 79, 44, 69, 58] -> [50, 3, 63, 72, 39, 29, 79, 44, 69, 58]
+RANGE phase-10 [15, 28, 78, 90, 21, 22, 46, 94, 100, 101] -> [28, 78, 90, 15, 21, 22, 46, 94, 100, 101]
 capture 4 phase-10-range
-capture 5 phase-10-coup3
-capture 6 phase-10-casier1
+capture 5 phase-10-casier1
 retour en main : place 5
-capture 7 phase-10-casiers
-RATE ('c32', 'g0-1', {'!g0-0--1': '187,152', '!g0-0-1': '291,152', '!g0-1--1': '404,152', '!g0-1-1': '508,152', '!stock': '606,163', '!defausse': '681,163', 'c50': '309,327', 'c53': '356,324', 'c32': '403,324', 'c38': '450,324', 'c28': '497,327'})
+capture 6 phase-10-casiers1
+capture 7 phase-10-coup3
+RATE ("la carte piochee n'est pas a la place 2", [33], [5, 33])
 capture 8 phase-10-rate1
-RATE phase-10 : g0-1 n'est pas touchable, {'g0-1--1': '404,152', 'g0-1-1': '508,152', 'defausse': '681,163', '!g0-0--1': '187,152', '!g0-0-1': '291,152', '!stock': '606,163', 'c50': '309,327', 'c53': '356,324', 'c32': '403,324', 'c38': '450,324', 'c28': '497,327'}
+RATE phase-10 : le coup {'t': 'discard', 'c': 33} (touche) n'a rien fait. Choix [], Défausse une carte
 capture 9 phase-10-rate2
-RATE ('c32', 'g0-1', {'g0-1--1': '404,152', 'g0-1-1': '508,152', 'defausse': '681,163', '!g0-0--1': '187,152', '!g0-0-1': '291,152', '!stock': '606,163', 'c50': '309,327', 'c53': '356,324', 'c32': '403,324', 'c38': '450,324', 'c28': '497,327'})
-capture 10 phase-10-rate3
-RATE ('c32', 'g0-1', {'!g0-0--1': '187,152', '!g0-0-1': '291,152', '!g0-1--1': '404,152', '!g0-1-1': '508,152', '!stock': '606,163', '!defausse': '681,163', 'c50': '309,327', 'c53': '356,324', 'c32': '403,324', 'c38': '450,324', 'c28': '497,327'})
-capture 11 phase-10-rate4
+capture 10 phase-10-fin1
+manche 2 scores [1, 1]
+capture 11 phase-10-casiers2
+RATE ("la carte piochee n'est pas a la place 2", [26], [15, 26])
+capture 12 phase-10-rate3
+RATE ("la carte piochee n'est pas a la place 2", [53], [26, 53])
+capture 13 phase-10-rate4
 Traceback (most recent call last):
-  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e8.py", line 282, in <module>
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e8.py", line 284, in <module>
     try: partie(nom,titre,but,d,(3,))
          ~~~~~~^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e8.py", line 185, in partie
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e8.py", line 187, in partie
     try: joue(J,v); coups+=1
          ~~~~^^^^^
-  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e8.py", line 138, in joue
-    if G: glisse(v,c,z); how="glisse"
-          ~~~~~~^^^^^^^
-  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e8.py", line 38, in glisse
-    p,q=pt(v,a),pt(v,b); assert p and q,(a,b,v["tap"])
-                                ^^^^^^^
-AssertionError: ('c32', 'g0-1', {'!g0-0--1': '187,152', '!g0-0-1': '291,152', '!g0-1--1': '404,152', '!g0-1-1': '508,152', '!stock': '606,163', '!defausse': '681,163', 'c50': '309,327', 'c53': '356,324', 'c32': '403,324', 'c38': '450,324', 'c28': '497,327'})
-capture 12 ECHEC-phase-10
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e8.py", line 114, in joue
+    assert ok,("la carte piochee n'est pas a la place 2",nouvelle,J.last["main"])
+           ^^
+AssertionError: ("la carte piochee n'est pas a la place 2", [53], [26, 53])
+capture 14 ECHEC-phase-10
 
-gestes : {'phase-10': {'pioche glissee': 5, 'touche': 4, 'glisse': 4, 'casiers': 1}, 'retour': 1}
-ECHECS : ['phase-10']
