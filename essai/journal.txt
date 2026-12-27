@@ -1,0 +1,10 @@
+b'Performing Streamed Install\nSuccess\n'
+capture 1 choix-portrait
+capture 2 choix-paysage
+== othello
+capture 3 othello-debut
+capture 4 othello-coup3
+capture 5 othello-fin
+film othello-debut 1.6
+film othello-coup 15.9
+othello : 29 coups joues a l'ecran, 0 rates, fin de manche vue, scores [0, 1]
