@@ -94,6 +94,9 @@ private class SpritePose(at: Offset, w: Float, tilt: Float, alpha: Float) {
     val alpha = Animatable(alpha)
 }
 
+/** Une carte lâchée au-dessus de ma main : sa place, le point de lâcher, et si on voyait sa face. */
+private class Landing(val place: Int, val at: Offset, val shown: Boolean)
+
 /** Agrandissement d'un objet de la table qui n'est pas une carte de la main. */
 private const val HELD_SPRITE = 1.1f
 
@@ -241,10 +244,10 @@ private fun BoxScope.SceneObjects(
     val hand = table.hand
     var order by arranged
 
-    /** Où ranger la prochaine carte prise quand on l'a fait glisser : (place dans la main, point de lâcher). */
-    var landing by remember(c.match, c.handNo) { mutableStateOf<Pair<Int, Offset>?>(null) }
+    /** Où ranger la prochaine carte prise quand on l'a fait glisser. */
+    var landing by remember(c.match, c.handNo) { mutableStateOf<Landing?>(null) }
     val mine = hand?.cards.orEmpty()
-    val cards = remember(order, mine) { HandOrder.arrange(order, mine, landing?.first) }
+    val cards = remember(order, mine) { HandOrder.arrange(order, mine, landing?.place) }
     val handPoses = remember(c.match, c.handNo) { mutableMapOf<Int, Pose>() }
     // Celles qui viennent d'arriver partent l'une après l'autre.
     val fresh = remember(mine) { cards.filter { it !in handPoses } }
@@ -272,7 +275,7 @@ private fun BoxScope.SceneObjects(
                     val slot = hand.fan.slot(i, cards.size)
                     when {
                         !settled -> Pose.still(Offset(slot.x, slot.y))
-                        drop != null -> Pose.dropped(drop.second)
+                        drop != null -> Pose(drop.at, drop.shown, HELD_ZOOM)
                         // Prise sur la table, face visible.
                         seen != null -> Pose(seen.at.value - Offset(HAND_W / 2, HAND_H / 2), true, seen.w.value / HAND_W)
                         else -> Pose(Offset(hand.deck.x - HAND_W / 2, hand.deck.y - HAND_H / 2), false, hand.deck.w / HAND_W)
@@ -335,7 +338,7 @@ private fun BoxScope.SceneObjects(
             val zone = table.drop(Pt(h.center.x, h.center.y)) ?: HAND.takeIf { place != null }
             val n = onDrop(h.id, zone).takeIf(::allowed)
             if (n?.into == true) {
-                landing = (place ?: cards.size) to h.at
+                landing = Landing(place ?: cards.size, h.at, shown = "c" == h.id.take(1))
                 poses.remove(h.id)
             } else if (table.sprites.any { it.key == h.id }) poses[h.id] = SpritePose(h.center, h.w * if (h.w == HAND_W) HELD_ZOOM else HELD_SPRITE, 0f, 1f)
             held = null

@@ -192,10 +192,12 @@ class HandTest {
 
     @Test fun `tous les jeux de cartes ont la meme main`() {
         for (id in listOf("jaipur", "skip-bo", "phase-10", "cribbage")) {
-            val t = Tables.find(id)!!.table(Catalogue.games.first { it.id == id }.create(Catalogue.games.first { it.id == id }.targets.first()).viewFor(0), Pick(), "Charlie")
+            val def = Catalogue.games.first { it.id == id }
+            val v = def.create(def.targets.first()).viewFor(0)
+            val t = Tables.find(id)!!.table(v, Pick(), "Charlie")
             val hand = t.hand!!
             assertTrue("$id : aucune carte de la main ailleurs", hand.cards.none { c -> t.sprites.any { it.key == "c$c" } })
-            assertTrue("$id : la main de l'autre est visible", t.sprites.any { it.key == "o0" })
+            assertEquals("$id : la main de l'autre est visible", v.getInt("oppHand"), t.sprites.count { it.key.matches(Regex("o\\d+")) })
         }
     }
 }

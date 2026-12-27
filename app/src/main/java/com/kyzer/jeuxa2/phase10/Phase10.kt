@@ -219,8 +219,10 @@ val Phase10Def = GameDef(
         "Le but" to "Être le premier à réussir la dernière phase. Si vous la réussissez dans la même manche, celui qui a le moins de pénalités gagne.",
         "Ton tour" to "Pioche une carte ou prends la défausse. Pose ta phase si tu l'as, ajoute des cartes à celles déjà posées, puis défausse une carte.",
         "Les phases" to Phases.ALL.indices.joinToString("\n") { "${it + 1}. ${Phases.text(it + 1)}" },
-        "Compléter" to "Une fois ta phase posée, tu peux ajouter des cartes à tes groupes et à ceux de l'autre.",
-        "Joker et Passe" to "Un joker remplace n'importe quelle carte. Défausser une carte Passe fait passer le tour de l'autre : tu rejoues. " +
+        "Préparer ta phase" to "Glisse tes cartes dans ses casiers quand tu veux, même pendant le tour de l'autre. Rien n'est joué avant « Poser » : " +
+            "tu peux encore les déplacer ou les reprendre, jokers compris.",
+        "Compléter" to "Une fois ta phase posée, tu peux ajouter des cartes à tes groupes et à ceux de l'autre, mais pas poser d'autres groupes.",
+        "Joker et Passe" to "Un joker remplace n'importe quelle carte ; une fois posé, il ne bouge plus. Défausser une carte Passe fait passer le tour de l'autre : tu rejoues. " +
             "Une deuxième Passe juste après ne compte pas.",
         "Fin de manche" to "Elle s'arrête dès qu'un joueur n'a plus de carte. L'autre compte ce qui lui reste : 5 points de 1 à 9, 10 de 10 à 12, 15 par Passe, 25 par joker. " +
             "Si tu n'as pas posé ta phase, tu la recommences.",
