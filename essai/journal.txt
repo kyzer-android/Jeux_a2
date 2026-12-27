@@ -20,3 +20,27 @@ film phase-10-debut 1.6
 film phase-10-coup 11.7
 phase-10 : 23 coups joues a l'ecran, 1 rates, fin de manche vue, scores [1, 1]
 capture 12 phase-10-manche2
+== skip-bo
+capture 13 skip-bo-debut
+capture 14 skip-bo-coup3
+RATE skip-bo : le coup {'t': 'play', 'c': 28, 'p': 0} (glisse) n'a rien fait. Choix ['c28'], Choisis une pile
+capture 15 skip-bo-rate1
+RATE skip-bo : le coup {'t': 'play', 'c': 28, 'p': 0} (touche) n'a rien fait. Choix [], Joue une carte
+capture 16 skip-bo-rate2
+RATE skip-bo : le coup {'t': 'play', 'c': 77, 'p': 1} (glisse) n'a rien fait. Choix ['c77'], Choisis une pile
+capture 17 skip-bo-rate3
+RATE skip-bo : le coup {'t': 'play', 'c': 77, 'p': 1} (touche) n'a rien fait. Choix [], Joue une carte
+capture 18 skip-bo-rate4
+Traceback (most recent call last):
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e7.py", line 210, in <module>
+    try: partie(nom,titre,but,d,(3,))
+         ~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e7.py", line 137, in partie
+    try: joue(J,v); coups+=1
+         ~~~~^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e7.py", line 118, in joue
+    if not n: raise AssertionError(f"{g} : le coup {b} ({how}) n'a rien fait. Choix {J.last['ids']}, {J.last['prompt']}")
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: skip-bo : le coup {'t': 'play', 'c': 77, 'p': 1} (touche) n'a rien fait. Choix [], Joue une carte
+capture 19 ECHEC-skip-bo
+
