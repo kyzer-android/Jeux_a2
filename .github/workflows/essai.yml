@@ -1,5 +1,5 @@
 name: Essai
-on: { push: { branches: [essai-emulateur], paths-ignore: ["essai/*.png","essai/*.txt"] } }
+on: { workflow_dispatch: }
 permissions: { contents: write }
 jobs:
   essai:
