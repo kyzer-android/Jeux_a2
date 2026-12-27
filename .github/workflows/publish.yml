@@ -2,17 +2,13 @@
 # et la publie sur ghcr.io. Dans Portainer, « Update the stack » met donc à jour le serveur ET l'app :
 # au prochain lancement, chaque téléphone voit la nouvelle version et doit l'installer.
 #
-# Un simple push ne compile rien. Pour publier : onglet Actions, « Publier », Run workflow
-# (possible une fois ce fichier sur main), ou modifier NOUVEAUTES.md.
+# Un push ne compile jamais. Pour publier : onglet Actions, « Publier », Run workflow, en choisissant la branche.
 #
 # Ne pas renommer ce fichier : le numéro de version vient de son compteur, qui repartirait à 1.
 name: Publier
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main, gin-rami]
-    paths: [NOUVEAUTES.md]
 
 permissions:
   contents: read

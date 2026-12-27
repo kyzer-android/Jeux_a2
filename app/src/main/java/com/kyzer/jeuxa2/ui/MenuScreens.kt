@@ -83,12 +83,13 @@ fun Page(side: (@Composable ColumnScope.() -> Unit)? = null, main: @Composable C
         val wide = maxWidth > 620.dp
         val gap = Arrangement.spacedBy(14.dp)
         val fits = Modifier.fillMaxWidth().heightIn(min = maxHeight).padding(horizontal = 18.dp, vertical = 16.dp)
+        // Chaque colonne est centrée dans la hauteur de l'écran, ou part du haut si elle est plus longue : rien ne tombe hors de vue.
+        val column = Modifier.heightIn(min = maxHeight - 32.dp)
         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             if (wide && side != null) {
-                // Chaque colonne est centrée dans la hauteur de l'écran, ou part du haut si elle est plus longue : rien ne tombe hors de vue.
-                val column = Modifier.heightIn(min = maxHeight - 32.dp)
                 Row(fits, horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.Top) {
-                    for (part in listOf(main, side)) Box(column.weight(1f), contentAlignment = Alignment.Center) { Column(Modifier.fillMaxWidth(), gap, content = part) }
+                    Box(column.weight(1f), contentAlignment = Alignment.Center) { Column(Modifier.fillMaxWidth(), gap, content = main) }
+                    Box(column.weight(1f), contentAlignment = Alignment.Center) { Column(Modifier.fillMaxWidth(), gap, content = side) }
                 }
             } else {
                 Box(fits, contentAlignment = Alignment.Center) {
