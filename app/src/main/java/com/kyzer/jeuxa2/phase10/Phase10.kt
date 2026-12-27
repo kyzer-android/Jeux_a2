@@ -67,7 +67,7 @@ class Phase10Game(target: Int = 10, random: Random = Random()) : RoundGame(targe
         "stock" -> !drawn && draw(p, false)
         "take" -> !drawn && !discard.last().isSkip && draw(p, true)
         "lay" -> drawn && laid[p].isEmpty() && lay(p, runCatching { a.getJSONArray("g").groups() }.getOrNull())
-        "hit" -> drawn && hit(p, a.optInt("c", -1), a.optInt("o", -1), a.optInt("g", -1))
+        "hit" -> drawn && hit(p, a.optInt("c", -1), a.optInt("o", -1), a.optInt("g", -1), a.optInt("s"))
         "discard" -> drawn && throwAway(p, a.optInt("c", -1))
         else -> false
     }
@@ -97,12 +97,12 @@ class Phase10Game(target: Int = 10, random: Random = Random()) : RoundGame(targe
         return hands[p].isNotEmpty() || finish(p)
     }
 
-    private fun hit(p: Int, card: Int, owner: Int, group: Int): Boolean {
+    private fun hit(p: Int, card: Int, owner: Int, group: Int, side: Int): Boolean {
         if (laid[p].isEmpty() || card !in hands[p]) return false
         val g = laid.getOrNull(owner)?.getOrNull(group) ?: return false
         if (g.fits(card) == 0) return false
         hands[p].remove(card)
-        laid = laid.mapIndexed { i, l -> if (i == owner) l.mapIndexed { k, old -> if (k == group) old.plus(card) else old } else l }
+        laid = laid.mapIndexed { i, l -> if (i == owner) l.mapIndexed { k, old -> if (k == group) old.plus(card, side) else old } else l }
         happened("hit", p) { put("c", card).put("o", owner) }
         return hands[p].isNotEmpty() || finish(p)
     }

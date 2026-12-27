@@ -1,7 +1,9 @@
 package com.kyzer.jeuxa2
 
 import com.kyzer.jeuxa2.core.Catalogue
+import com.kyzer.jeuxa2.scene.CARD_W
 import com.kyzer.jeuxa2.scene.Camera
+import com.kyzer.jeuxa2.scene.HAND
 import com.kyzer.jeuxa2.scene.Mark
 import com.kyzer.jeuxa2.scene.Pick
 import com.kyzer.jeuxa2.scene.Pt
@@ -28,6 +30,14 @@ class TablesTest {
             assertTrue("$id : ${s.key} hors de l'écran (${s.x}, ${s.y})", s.x - s.w / 2 > -8 && s.x + s.w / 2 < SCENE_W + 8 && s.y - s.h / 2 > -8 && s.y + s.h / 2 < SCENE_H + 14)
             // Les plaques à gauche et les boutons à droite doivent rester libres.
             if (s.alpha > 0) assertTrue("$id : ${s.key} sous les plaques (${s.x})", s.x - s.w / 2 > 101 && s.x + s.w / 2 < 748)
+        }
+        t.hand?.let { h ->
+            assertTrue("$id : carte en double dans la main", h.cards.toSet().size == h.cards.size && h.cards.none { "c$it" in keys })
+            for (i in h.cards.indices) {
+                val at = h.fan.slot(i, h.cards.size)
+                assertTrue("$id : main de ${h.cards.size} cartes trop large", at.x > 101 && at.x + CARD_W < 740)
+                for (s in t.sprites) if (s.alpha > 0 && (s.tap || s.drag)) assertTrue("$id : ${s.key} sous ma main", s.x + s.w / 2 < at.x + 4 || s.x - s.w / 2 > at.x + CARD_W - 4 || s.y + s.h / 2 < at.y + 4)
+            }
         }
         for (m in t.marks) if (m is Mark.Chip) assertTrue("$id : ${m.text} hors de l'écran", m.x in 100f..748f && m.y in 6f..386f)
         assertTrue("$id : trop de boutons", t.acts.size + t.tools.size <= 4)
@@ -67,11 +77,17 @@ class TablesTest {
                     // Un joueur maladroit, mais qui finit par appuyer sur les boutons.
                     t.acts.any { it.on } && rnd.nextInt(3) == 0 -> layout.press(v, pick, t.acts.filter { it.on }.let { it[rnd.nextInt(it.size)] }.id)
                     t.tools.isNotEmpty() && rnd.nextInt(12) == 0 -> layout.press(v, pick, t.tools[rnd.nextInt(t.tools.size)].id)
+                    t.hand != null && t.hand!!.cards.isNotEmpty() && rnd.nextInt(3) > 0 -> {
+                        // Une carte de la main : touchée, ou glissée sur une zone.
+                        val id = "c${t.hand!!.cards.let { it[rnd.nextInt(it.size)] }}"
+                        val z = t.zones.takeIf { it.isNotEmpty() && rnd.nextBoolean() }?.let { it[rnd.nextInt(it.size)] }
+                        if (z != null) layout.drop(v, pick, id, z.id) else layout.tap(v, pick, id)
+                    }
                     rnd.nextInt(5) == 0 && able.any { it.drag } -> {
                         val s = able.filter { it.drag }.let { it[rnd.nextInt(it.size)] }
                         val id = t.hit(Pt(s.x, s.y), dragOnly = true) ?: continue
                         val z = t.zones.takeIf { it.isNotEmpty() }?.let { it[rnd.nextInt(it.size)] }
-                        layout.drop(v, pick, id, z?.let { t.drop(Pt(it.x + it.w / 2, it.y + it.h / 2)) })
+                        layout.drop(v, pick, id, z?.let { t.drop(Pt(it.x + it.w / 2, it.y + it.h / 2)) } ?: HAND.takeIf { s.hold })
                     }
                     else -> {
                         val spots = able.map { Pt(it.x, it.y) } + t.zones.filter { it.tap }.map { Pt(it.x + it.w / 2, it.y + it.h / 2) }

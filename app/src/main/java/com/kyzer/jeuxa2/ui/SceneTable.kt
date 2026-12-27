@@ -8,11 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -30,13 +26,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,10 +51,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -71,6 +70,10 @@ import com.kyzer.jeuxa2.scene.Act
 import com.kyzer.jeuxa2.scene.Cue
 import com.kyzer.jeuxa2.scene.End
 import com.kyzer.jeuxa2.scene.EndLine
+import com.kyzer.jeuxa2.scene.Fan
+import com.kyzer.jeuxa2.scene.HAND
+import com.kyzer.jeuxa2.scene.HandOrder
+import com.kyzer.jeuxa2.scene.Ink
 import com.kyzer.jeuxa2.scene.Layout
 import com.kyzer.jeuxa2.scene.Mark
 import com.kyzer.jeuxa2.scene.Next
@@ -91,12 +94,11 @@ private class SpritePose(at: Offset, w: Float, tilt: Float, alpha: Float) {
     val alpha = Animatable(alpha)
 }
 
-/** L'objet tenu par le doigt. [at] : son centre. */
-private class HeldSprite(val key: String, start: Offset) {
-    var at by mutableStateOf(start)
-}
+/** Agrandissement d'un objet de la table qui n'est pas une carte de la main. */
+private const val HELD_SPRITE = 1.1f
 
-private const val HELD_ZOOM = 1.1f
+/** Hauteur de ma main dans la pile des calques : au-dessus de la table, sous ce qui bouge. */
+private const val HAND_Z = 14.5f
 
 /** L'écran de tous les jeux décrits par une [Layout] : il dessine la table, l'anime, et transmet les gestes. */
 @Composable
@@ -105,10 +107,10 @@ fun SceneTable(layout: Layout, s: SessionState.Playing, vm: AppViewModel, onLeav
     val myAvatar by vm.avatar.collectAsState()
     val c = remember(s.view) { Common(s.view) }
     var menu by remember { mutableStateOf(false) }
-    var sort by remember(c.match) { mutableIntStateOf(0) }
     var ids by remember(c.match, c.turnNo) { mutableStateOf(emptyList<String>()) }
-    val pick = Pick(ids, sort)
-    val table = remember(s.view, ids, sort) { layout.table(s.view, pick, s.opponent) }
+    var draft by remember(c.match, c.handNo) { mutableStateOf(emptyList<Map<Int, Int>>()) }
+    val pick = Pick(ids, draft)
+    val table = remember(s.view, ids, draft) { layout.table(s.view, pick, s.opponent) }
 
     // Distribution : rien n'est touchable avant la fin. Une partie reprise s'affiche d'un coup.
     var dealt by remember(c.match, c.handNo) { mutableStateOf(table.intro == 0) }
@@ -124,7 +126,7 @@ fun SceneTable(layout: Layout, s: SessionState.Playing, vm: AppViewModel, onLeav
     LaunchedEffect(sent, s.view) { if (sent) { delay(2_000); sent = false } }
 
     // Les décalages d'animation ne servent qu'à l'arrivée d'un coup, pas quand on choisit une carte.
-    val lag = remember(c.moveNo) { table.sprites.maxOfOrNull { it.delay } ?: 0 }
+    val lag = remember(c.moveNo) { maxOf(table.sprites.maxOfOrNull { it.delay } ?: 0, table.hand?.takeIf { c.dealing }?.let { it.pace * it.cards.size } ?: 0) }
     var calm by remember(c.moveNo) { mutableStateOf(false) }
     var banner by remember(c.moveNo) { mutableStateOf<String?>(null) }
     LaunchedEffect(c.moveNo) {
@@ -149,18 +151,24 @@ fun SceneTable(layout: Layout, s: SessionState.Playing, vm: AppViewModel, onLeav
 
     fun apply(n: Next) {
         ids = n.pick.ids
-        sort = n.pick.sort
+        draft = n.pick.draft
         n.send?.let {
             sent = true
             vm.act(it)
         }
     }
 
+    // L'ordre de ma main. Les cartes arrivent dans l'ordre de la distribution, puis la main se range.
+    val order = remember(c.match, c.handNo) { mutableStateOf(table.hand?.let { if (dealt) it.cards.sortedWith(it.sorts[0]) else it.cards }.orEmpty()) }
+    val dealing = remember(c.match, c.handNo) { !dealt }
+    LaunchedEffect(c.match, c.handNo, dealt) { if (dealt && dealing) table.hand?.let { order.value = order.value.sortedWith(it.sorts[0]) } }
+
     StageLayer {
         SceneObjects(
-            c, table, calm, ready = dealt && !sent && table.me.active && c.playing,
-            onTap = { apply(layout.tap(s.view, pick, it)) },
-            onDrop = { id, zone -> apply(layout.drop(s.view, pick, id, zone)) },
+            c, table, calm, dealt, able = dealt && !sent && table.me.active && c.playing, sent = sent, arranged = order,
+            onTap = { layout.tap(s.view, pick, it) },
+            onDrop = { id, zone -> layout.drop(s.view, pick, id, zone) },
+            onNext = ::apply,
         )
 
         SeatPlate(s.opponent, s.opponentAvatar, table.opp, s.clock.takeIf { dealt && table.opp.active }, c.turnNo, false, null, Modifier.offset(4.dp, 4.dp).enters(dx = -110f))
@@ -169,6 +177,9 @@ fun SceneTable(layout: Layout, s: SessionState.Playing, vm: AppViewModel, onLeav
 
         Column(Modifier.offset(743.dp, 6.dp).width(97.dp).zIndex(47f).enters(dx = 110f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             GameButton("Menu", Modifier.fillMaxWidth(), Tone.BLEU, minHeight = 42.dp, fontSize = 15.sp, padding = 6.dp) { menu = true }
+            table.hand?.takeIf { dealt }?.let { h ->
+                GameButton("Ranger", Modifier.fillMaxWidth(), Tone.BLEU, minHeight = 42.dp, fontSize = 15.sp, padding = 6.dp) { order.value = HandOrder.tidy(HandOrder.arrange(order.value, h.cards), h.sorts) }
+            }
             if (dealt) table.tools.forEach { a ->
                 GameButton(a.label, Modifier.fillMaxWidth(), Tone.BLEU, a.detail, a.on, minHeight = 44.dp, fontSize = 12.5.sp, padding = 6.dp) { if (!sent) apply(layout.press(s.view, pick, a.id)) }
             }
@@ -196,84 +207,128 @@ fun SceneTable(layout: Layout, s: SessionState.Playing, vm: AppViewModel, onLeav
 // ---------------------------------------------------------------- Objets et gestes
 
 @Composable
-private fun BoxScope.SceneObjects(c: Common, table: Table, calm: Boolean, ready: Boolean, onTap: (String) -> Unit, onDrop: (String, String?) -> Unit) {
+private fun BoxScope.SceneObjects(
+    c: Common, table: Table, calm: Boolean, dealt: Boolean,
+    /** C'est à moi, et mon dernier coup est arrivé. */
+    able: Boolean, sent: Boolean, arranged: MutableState<List<Int>>,
+    onTap: (String) -> Next, onDrop: (String, String?) -> Next, onNext: (Next) -> Unit,
+) {
     val measurer = rememberTextMeasurer(cacheSize = 80)
-    var held by remember(c.match, c.turnNo) { mutableStateOf<HeldSprite?>(null) }
+    var held by remember(c.match, c.handNo) { mutableStateOf<Held?>(null) }
     val poses = remember(c.match, c.handNo) { mutableMapOf<String, SpritePose>() }
     // Au premier affichage d'une manche déjà commencée, tout est en place ; ensuite, ce qui apparaît arrive de quelque part.
     var settled by remember(c.match, c.handNo) { mutableStateOf(table.intro > 0) }
     LaunchedEffect(c.match, c.handNo) { settled = true }
 
+    // Ma main
+    val hand = table.hand
+    var order by arranged
+
+    /** Où ranger la prochaine carte prise quand on l'a fait glisser : (place dans la main, point de lâcher). */
+    var landing by remember(c.match, c.handNo) { mutableStateOf<Pair<Int, Offset>?>(null) }
+    val mine = hand?.cards.orEmpty()
+    val cards = remember(order, mine) { HandOrder.arrange(order, mine, landing?.first) }
+    val handPoses = remember(c.match, c.handNo) { mutableMapOf<Int, Pose>() }
+    // Celles qui viennent d'arriver partent l'une après l'autre.
+    val fresh = remember(mine) { cards.filter { it !in handPoses } }
+
     Marks(table.marks.filter { !it.over }, measurer, 5f)
     for (sprite in table.sprites) key(c.match, c.handNo, sprite.key) {
         val pose = poses.getOrPut(sprite.key) {
+            // Une carte jouée part de l'endroit où elle était dans ma main.
+            val left = handPoses.entries.firstOrNull { "c${it.key}" == sprite.key && it.key !in mine }?.value
             val from = sprite.from?.takeIf { settled }
-            if (from == null) SpritePose(Offset(sprite.x, sprite.y), sprite.w, sprite.tilt, sprite.alpha) else SpritePose(Offset(from.x, from.y), from.w, 0f, 1f)
+            if (left != null) SpritePose(left.at.value + Offset(HAND_W / 2, HAND_H / 2), HAND_W, 0f, 1f)
+            else if (from == null) SpritePose(Offset(sprite.x, sprite.y), sprite.w, sprite.tilt, sprite.alpha)
+            else SpritePose(Offset(from.x, from.y), from.w, 0f, 1f)
         }
-        SpriteView(sprite, pose, held?.takeIf { it.key == sprite.key }, if (calm) 0 else sprite.delay, measurer)
+        SpriteView(sprite, pose, held?.takeIf { !it.mine && it.id == sprite.key }, if (calm) 0 else sprite.delay, measurer)
     }
-    LaunchedEffect(table) { poses.keys.retainAll(table.sprites.map { it.key }.toSet()) }
+
+    if (hand != null) {
+        cards.forEachIndexed { i, card ->
+            // La clé doit envelopper tout le reste : c'est elle qui permet à une carte de changer de place sans être recréée.
+            key(c.match, c.handNo, card) {
+                val pose = handPoses.getOrPut(card) {
+                    val seen = poses["c$card"]
+                    val drop = landing
+                    val slot = hand.fan.slot(i, cards.size)
+                    when {
+                        !settled -> Pose.still(Offset(slot.x, slot.y))
+                        drop != null -> Pose.dropped(drop.second)
+                        // Prise sur la table, face visible.
+                        seen != null -> Pose(seen.at.value - Offset(HAND_W / 2, HAND_H / 2), true, seen.w.value / HAND_W)
+                        else -> Pose(Offset(hand.deck.x - HAND_W / 2, hand.deck.y - HAND_H / 2), false, hand.deck.w / HAND_W)
+                    }
+                }
+                HandCard(
+                    hand.fan, i, cards.size, pose, held?.takeIf { it.mine && it.card == card }, raised = card in hand.raised,
+                    edge = if (card in hand.marked) Color(Ink.CYAN) else FreshEdge.takeIf { card == hand.fresh },
+                    served = !dealt, wait = if (!dealt) i * hand.pace else maxOf(0, fresh.indexOf(card)) * 80, base = HAND_Z, alpha = if (card in hand.dim) .6f else 1f,
+                    back = { LookView(hand.back, it, null, measurer) }, face = { m, edge -> LookView(hand.look(card), m, edge, measurer) },
+                )
+            }
+        }
+        if (hand.tags.isNotEmpty() && dealt) Canvas(Modifier.fillMaxSize().zIndex(44.3f)) {
+            for ((card, text) in hand.tags) if (held?.card != card) handPoses[card]?.takeIf { it.dealt }?.let { p ->
+                chip(Mark.Chip(text, p.at.value.x + HAND_W / 2, p.at.value.y - 7, 13f, if (card in hand.raised) Ink.ORANGE else Ink.SAPIN), measurer)
+            }
+        }
+    }
+    LaunchedEffect(table) {
+        poses.keys.retainAll(table.sprites.map { it.key }.toSet())
+        handPoses.keys.retainAll(mine.toSet())
+    }
+    // Une carte prise garde la place où elle a été posée.
+    LaunchedEffect(mine) {
+        if (order != cards) order = cards
+        landing = null
+    }
+    // Sans réponse de l'autre téléphone, la carte lâchée revient dans la main.
+    LaunchedEffect(sent) { if (!sent) { handPoses.values.forEach { it.parked = false }; landing = null } }
     Marks(table.marks.filter { it.over }, measurer, 44f)
 
-    // Le geste vit plus longtemps qu'une recomposition : on lit toujours la version à jour.
-    val now by rememberUpdatedState(table)
-    val able by rememberUpdatedState(ready)
-    val tap by rememberUpdatedState(onTap)
-    val drop by rememberUpdatedState(onDrop)
-    val hold by rememberUpdatedState { h: HeldSprite? -> held = h }
-    val release by rememberUpdatedState { h: HeldSprite, w: Float ->
-        // L'objet repart de l'endroit où on l'a lâché.
-        if (table.sprites.any { it.key == h.key }) poses[h.key] = SpritePose(h.at, w, 0f, 1f)
-        held = null
-    }
-    Box(Modifier.fillMaxSize().zIndex(46f).pointerInput(Unit) {
-        awaitEachGesture {
-            val down = awaitFirstDown()
-            if (!able) return@awaitEachGesture
-            // Lue à chaque geste : l'écran a pu tourner depuis le démarrage.
-            val unit = density
-            val p = down.position / unit
-            val id = now.hit(Pt(p.x, p.y))
-            val grabbed = now.hit(Pt(p.x, p.y), dragOnly = true)?.let { k -> now.sprites.firstOrNull { it.key == k } }
-            if (id == null && grabbed == null) return@awaitEachGesture
-            val start = awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
-            fun lifted() = currentEvent.changes.firstOrNull { it.id == down.id }?.position
-            if (start == null) {
-                val up = lifted()
-                if (currentEvent.changes.any { it.pressed } || !able || up == null) return@awaitEachGesture
-                // Un geste très vif arrive en deux temps, posé puis levé plus loin : c'est un glissement, pas un appui.
-                if (grabbed != null && (up - down.position).getDistance() > viewConfiguration.touchSlop * 2) {
-                    val at = up / unit - (p - Offset(grabbed.x, grabbed.y))
-                    release(HeldSprite(grabbed.key, at), grabbed.w * HELD_ZOOM)
-                    drop(grabbed.key, now.drop(Pt(at.x, at.y)))
-                } else id?.let(tap)
-                return@awaitEachGesture
-            }
-            if (grabbed == null) {
-                // Le doigt a un peu glissé sur quelque chose qui ne se déplace pas : c'était un appui.
-                var end = start.position
-                val finished = drag(down.id) { change -> change.consume(); end = change.position }
-                if (finished && able && id != null && now.hit(Pt(end.x / unit, end.y / unit)) == id) tap(id)
-                return@awaitEachGesture
-            }
-            // Le point de l'objet tenu par le doigt ne bouge pas pendant le glissement.
-            val grip = p - Offset(grabbed.x, grabbed.y)
-            val h = HeldSprite(grabbed.key, start.position / unit - grip)
-            hold(h)
-            val finished = drag(down.id) { change ->
-                change.consume()
-                h.at = change.position / unit - grip
-            }
-            // C'est l'endroit où le doigt se lève qui compte, même si le dernier mouvement n'a pas été signalé.
-            if (finished) lifted()?.let { h.at = it / unit - grip }
-            release(h, grabbed.w * HELD_ZOOM)
-            if (finished && able) drop(h.key, now.drop(Pt(h.at.x, h.at.y)))
-        }
-    })
+    fun allowed(n: Next) = able || table.free && n.send == null
+    if (dealt) HandGestures(
+        hand?.fan ?: Fan(), cards, z = 46f,
+        loose = { p ->
+            val at = Pt(p.x, p.y)
+            val id = table.hit(at)
+            val s = table.hit(at, dragOnly = true)?.let { k -> table.sprites.firstOrNull { it.key == k } }
+            if (!able && !table.free) null
+            else if (s != null) {
+                val w = if (s.hold) HAND_W else s.w
+                val h = w * s.look.ratio
+                Loose(s.key, Offset(s.x - w / 2, s.y - h / 2), true, w = w, h = h, tapId = id)
+            } else id?.let { Loose(it, p, false) }
+        },
+        onHold = { held = it },
+        onOrder = { order = it },
+        onTap = { card -> onTap("c$card").let { if (allowed(it)) onNext(it) } },
+        onTapLoose = { id -> onTap(id).let { if (allowed(it)) onNext(it) } },
+        onRelease = { h ->
+            val zone = table.drop(Pt(h.center.x, h.center.y))
+            val n = zone?.let { onDrop(h.id, it) }?.takeIf(::allowed)
+            // La carte repart de l'endroit où on l'a lâchée : vers sa place, ou vers la table.
+            handPoses[h.card!!] = Pose.dropped(h.at, parked = n?.send != null)
+            held = null
+            n?.let(onNext)
+        },
+        onDrop = { h, place ->
+            val zone = table.drop(Pt(h.center.x, h.center.y)) ?: HAND.takeIf { place != null }
+            val n = onDrop(h.id, zone).takeIf(::allowed)
+            if (n?.into == true) {
+                landing = (place ?: cards.size) to h.at
+                poses.remove(h.id)
+            } else if (table.sprites.any { it.key == h.id }) poses[h.id] = SpritePose(h.center, h.w * if (h.w == HAND_W) HELD_ZOOM else HELD_SPRITE, 0f, 1f)
+            held = null
+            n?.let(onNext)
+        },
+    )
 }
 
 @Composable
-private fun SpriteView(s: Sprite, pose: SpritePose, held: HeldSprite?, wait: Int, measurer: TextMeasurer) {
+private fun SpriteView(s: Sprite, pose: SpritePose, held: Held?, wait: Int, measurer: TextMeasurer) {
     LaunchedEffect(s.x, s.y, s.w, s.tilt, s.alpha, pose) {
         if (wait > 0) delay(wait.toLong())
         launch { pose.w.animateTo(s.w, spring(1f, Spring.StiffnessMediumLow)) }
@@ -296,8 +351,8 @@ private fun SpriteView(s: Sprite, pose: SpritePose, held: HeldSprite?, wait: Int
     val edge = if (s.edge == 0L) null else Color(s.edge)
     Box(
         Modifier.zIndex(if (held != null) 45f else if (moving) 24f + s.z * .05f else 6f + s.z * .05f).size(s.w.dp, s.h.dp).graphicsLayer {
-            val at = held?.at ?: pose.at.value
-            val zoom = if (held != null) HELD_ZOOM else pose.w.value / s.w
+            val at = held?.center ?: pose.at.value
+            val zoom = if (held != null) held.w / s.w * (if (s.hold) HELD_ZOOM else HELD_SPRITE) else pose.w.value / s.w
             translationX = (at.x - s.w / 2) * density
             translationY = (at.y - s.h / 2) * density
             scaleX = zoom * turn.value
@@ -308,6 +363,13 @@ private fun SpriteView(s: Sprite, pose: SpritePose, held: HeldSprite?, wait: Int
     ) {
         if (edge != null) Canvas(Modifier.fillMaxSize()) { halo(Offset.Zero, size, size.width * .13f, edge, density) }
         LookView(shown, Modifier.fillMaxSize(), edge, measurer)
+        if (s.tag.isNotEmpty()) Canvas(Modifier.fillMaxSize()) {
+            val r = size.width * .2f
+            val at = Offset(r * 1.15f, size.height - r * 1.15f)
+            drawCircle(Color.White, r, at)
+            drawCircle(Color(Ink.ORANGE), r * .88f, at)
+            label(measurer, s.tag, at, r * 1.25f, font = Rond, shadow = false)
+        }
     }
 }
 
@@ -349,6 +411,21 @@ private fun DrawScope.mark(m: Mark, t: TextMeasurer) {
                 style = Stroke(1.5f * u, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f * u, 4f * u))),
             )
             if (m.text.isNotEmpty()) label(t, m.text, Offset(m.x + m.w / 2, m.y + m.h / 2) * u, m.w * .42f * u, Color.White.copy(alpha = .6f), Rond, shadow = false)
+        }
+        is Mark.Tray -> {
+            val at = Offset(m.x, m.y) * u
+            val box = Size(m.w * u, m.h * u)
+            val r = CornerRadius(11f * u)
+            drawRoundRect(Color(0x801B1F6E), at, box, r)
+            if (m.hot) halo(at, box, 11f * u, Color(Ink.VERT), u)
+            else drawRoundRect(if (m.ok) Color(Ink.VERT) else Color.White.copy(alpha = .22f), at, box, r, style = Stroke(1.5f * u))
+            val text = t.measure(
+                m.title, TextStyle(color = Color.White, fontFamily = Outfit, fontWeight = FontWeight.ExtraBold, fontSize = (11f * u).toSp()),
+                overflow = TextOverflow.Ellipsis, softWrap = false, maxLines = 1, constraints = Constraints(maxWidth = ((m.w - 30f) * u).toInt()),
+            )
+            val tab = Size(text.size.width + 16f * u, 16f * u)
+            drawRoundRect(if (m.ok) Color(Ink.SAPIN) else Color(0xFF2B2F8F), at + Offset(9f * u, -8f * u), tab, CornerRadius(8f * u))
+            drawText(text, topLeft = at + Offset(17f * u, -text.size.height / 2f))
         }
         is Mark.Panel -> drawRoundRect(Color(0x59081430), Offset(m.x, m.y) * u, Size(m.w * u, m.h * u), CornerRadius(12f * u))
         is Mark.Dot -> {
