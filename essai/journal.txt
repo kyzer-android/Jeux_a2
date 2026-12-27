@@ -1,9 +1,11 @@
 b'Performing Streamed Install\nSuccess\n'
-capture 1 INTROUVABLE
-["Pixel Launcher isn't responding", 'Close app', 'Wait']
-Traceback (most recent call last):
-  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e7.py", line 201, in <module>
-    adb("shell","settings","put","secure","immersive_mode_confirmations","confirmed"); print(adb("install","-r",apk)); start(); find("Crée ton joueur",wait=60)
-                                                                                                                                ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<string>", line 25, in find
-AssertionError: introuvable : Crée ton joueur
+capture 1 choix-portrait
+capture 2 choix-paysage
+== jaipur
+capture 3 jaipur-debut
+capture 4 jaipur-coup3
+capture 5 jaipur-fin
+film jaipur-debut 1.6
+film jaipur-coup 16.8
+jaipur : 24 coups joues a l'ecran, 0 rates, fin de manche vue, scores [1, 0]
+capture 6 jaipur-manche2
