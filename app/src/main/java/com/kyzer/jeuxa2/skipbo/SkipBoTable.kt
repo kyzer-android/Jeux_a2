@@ -40,6 +40,7 @@ object SkipBoTable : Layout {
     private const val PILE_X = 320f
     private const val PILE_GAP = 92f
     private const val PILE_Y = 155f
+    private const val STEP = .35f
     private val DECK = From(180f, 155f, 60f)
     private val SEAT = From(610f, 58f, 30f)
 
@@ -71,12 +72,11 @@ object SkipBoTable : Layout {
             return Sprite("c$id", look, x, if (on) y - 12 else y, w, tilt, z, edge = if (on) Ink.OR else 0, delay = delay, from = from, tap = live, drag = live)
         }
 
-        /** Une défausse : ses trois dernières cartes, décalées pour qu'on lise leurs numéros. */
+        /** Une défausse : ses trois dernières cartes, étagées vers le bas pour qu'on lise leurs numéros. */
         fun heap(cards: List<Int>, x: Float, y: Float, w: Float, live: Boolean, from: From?) {
             val shown = cards.takeLast(3)
-            val gap = w * .36f
             if (cards.isEmpty()) marks += Mark.Spot(x - w / 2, y - w * .71f, w, w * Look.CARD)
-            shown.forEachIndexed { i, id -> sprites += card(id, x + (i - (shown.size - 1)) * gap * .5f + i * gap * .5f, y, w, 10 + i, live = live && i == shown.lastIndex, from = from) }
+            shown.forEachIndexed { i, id -> sprites += card(id, x, y + i * w * STEP, w, 10 + i, live = live && i == shown.lastIndex, from = from) }
         }
 
         // L'autre joueur, en haut
@@ -85,7 +85,7 @@ object SkipBoTable : Layout {
             sprites += card(tops[c.opp], 233f, 63f, 42f, 5, from = From(233f, 63f, 40f))
             marks += Mark.Chip("${stocks[c.opp]}", 233f, 99f, 13f, Ink.ROUGE)
         }
-        his.forEachIndexed { i, cards -> heap(cards, 318f + i * 66, 63f, 40f, false, SEAT) }
+        his.forEachIndexed { i, cards -> heap(cards, 318f + i * 66, 50f, 40f, false, SEAT) }
         for (i in 0 until oppHand) sprites += Sprite("o$i", Look.Back(Backdrop.SKIPBO), 606f + (i - (oppHand - 1) / 2f) * 13, 58f + kotlin.math.abs(i - (oppHand - 1) / 2f) * 1.5f, 32f, (i - (oppHand - 1) / 2f) * 4, 10 + i, from = DECK)
 
         // Les piles du milieu
@@ -122,7 +122,7 @@ object SkipBoTable : Layout {
         mine.forEachIndexed { i, cards ->
             val x = 512f + i * 62
             heap(cards, x, 298f, 42f, c.myTurn, null)
-            if (throwable) marks += Mark.Halo(x - 23, 266f, 46f, 64f, Ink.AMBRE)
+            if (throwable) marks += Mark.Halo(x - 23, 266f, 46f, 64f + (minOf(3, maxOf(1, cards.size)) - 1) * 42f * STEP, Ink.AMBRE)
         }
 
         val zones = piles.indices.map { Zone("p$it", PILE_X + it * PILE_GAP - 44, 108f, 88f, 112f, tap = chosen != null) } +

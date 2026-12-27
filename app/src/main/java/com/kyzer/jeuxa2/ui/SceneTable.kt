@@ -259,8 +259,16 @@ private fun BoxScope.SceneObjects(c: Common, table: Table, calm: Boolean, ready:
             val grabbed = now.hit(Pt(p.x, p.y), dragOnly = true)?.let { k -> now.sprites.firstOrNull { it.key == k } }
             if (id == null && grabbed == null) return@awaitEachGesture
             val start = awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
+            fun lifted() = currentEvent.changes.firstOrNull { it.id == down.id }?.position
             if (start == null) {
-                if (currentEvent.changes.all { !it.pressed } && able) id?.let(tap)
+                val up = lifted()
+                if (currentEvent.changes.any { it.pressed } || !able || up == null) return@awaitEachGesture
+                // Un geste très vif arrive en deux temps, posé puis levé plus loin : c'est un glissement, pas un appui.
+                if (grabbed != null && (up - down.position).getDistance() > viewConfiguration.touchSlop * 2) {
+                    val at = up / unit - (p - Offset(grabbed.x, grabbed.y))
+                    release(HeldSprite(grabbed.key, at), grabbed.w * HELD_ZOOM)
+                    drop(grabbed.key, now.drop(Pt(at.x, at.y)))
+                } else id?.let(tap)
                 return@awaitEachGesture
             }
             if (grabbed == null) {
@@ -278,6 +286,8 @@ private fun BoxScope.SceneObjects(c: Common, table: Table, calm: Boolean, ready:
                 change.consume()
                 h.at = change.position / unit - grip
             }
+            // C'est l'endroit où le doigt se lève qui compte, même si le dernier mouvement n'a pas été signalé.
+            if (finished) lifted()?.let { h.at = it / unit - grip }
             release(h, grabbed.w * HELD_ZOOM)
             if (finished && able) drop(h.key, now.drop(Pt(h.at.x, h.at.y)))
         }

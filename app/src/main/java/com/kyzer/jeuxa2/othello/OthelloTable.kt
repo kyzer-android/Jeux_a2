@@ -80,7 +80,7 @@ object OthelloTable : Layout {
         val zones = legal.map { cell -> at(cell).let { Zone("p$cell", it.x - half, it.y - half, 2 * half, 2 * half) } }
         val passed = last >= 0 && c.event.optBoolean("passed")
         fun seat(p: Int) = Seat(
-            count[p], "pions", if (c.target > 1) plural(c.scores[p], "manche") + " sur ${c.target}" else if ((p == c.me) == (mine == Othello.NOIR)) "joue les noirs" else "joue les blancs",
+            count[p], if (count[p] > 1) "pions" else "pion", if (c.target > 1) plural(c.scores[p], "manche") + " sur ${c.target}" else if ((p == c.me) == (mine == Othello.NOIR)) "joue les noirs" else "joue les blancs",
             c.playing && c.turn == p, look(if (p == c.me) mine else 3 - mine),
         )
         return Table(
