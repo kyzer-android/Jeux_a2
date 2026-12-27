@@ -489,7 +489,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
 
     private fun recordIfFinished(s: SessionState.Playing) {
         if (s.view.optString("phase") != "MATCH_OVER") return
-        val scores = s.view.getJSONArray("scores").ints()
+        // « final » : pour un jeu où les scores à égalité ne disent pas qui a gagné.
+        val scores = (s.view.optJSONArray("final") ?: s.view.getJSONArray("scores")).ints()
         val me = s.view.getInt("me")
         storage.addFinished(
             Finished(s.view.getString("match"), s.gameId, s.opponent, scores[me], scores[1 - me], System.currentTimeMillis())

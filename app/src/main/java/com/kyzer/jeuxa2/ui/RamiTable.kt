@@ -622,7 +622,7 @@ private fun Seat(name: String, avatar: String, v: RamiView, player: Int, count: 
 }
 
 @Composable
-private fun TimeRing(clock: Clock, turn: Any, frozen: Boolean, onTick: (() -> Unit)?) {
+internal fun TimeRing(clock: Clock, turn: Any, frozen: Boolean, onTick: (() -> Unit)?) {
     var left by remember(clock, turn) { mutableLongStateOf(clock.remaining()) }
     LaunchedEffect(clock, turn, frozen) {
         var last = Int.MAX_VALUE

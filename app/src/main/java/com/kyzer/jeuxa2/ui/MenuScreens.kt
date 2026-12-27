@@ -69,6 +69,7 @@ import com.kyzer.jeuxa2.ramicube.RamicubeDef
 import com.kyzer.jeuxa2.net.Lan
 import com.kyzer.jeuxa2.net.OnlineState
 import com.kyzer.jeuxa2.net.Peer
+import com.kyzer.jeuxa2.scene.Tables
 import java.text.DateFormat
 import java.util.Date
 
@@ -220,7 +221,11 @@ private fun GamePicker(vm: AppViewModel) {
     val selected by vm.game.collectAsState()
     val seconds by vm.turnSeconds.collectAsState()
     val target by vm.target.collectAsState()
-    Catalogue.games.forEach { g -> GameTile(g, chosen = g == selected) { vm.game.value = g } }
+    for (line in Catalogue.games.chunked(3)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        line.forEach { g -> GameTile(g, chosen = g == selected, Modifier.weight(1f)) { vm.game.value = g } }
+        repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
+    }
+    Text(selected.tagline, style = MaterialTheme.typography.bodyMedium, color = Palette.Discret)
     val goal = target.takeIf { it in selected.targets } ?: selected.defaultTarget
     Choice("Partie en", selected.targets.map { it to selected.targetName(it).removeSuffix(" points") }, goal, selected.targetName(goal), vm::setTarget)
     Choice(
@@ -249,28 +254,28 @@ private fun Choice(title: String, options: List<Pair<Int, String>>, value: Int, 
 }
 
 @Composable
-private fun GameTile(g: GameDef, chosen: Boolean, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+private fun GameTile(g: GameDef, chosen: Boolean, modifier: Modifier, onClick: () -> Unit) = Column(
+    modifier.clip(RoundedCornerShape(18.dp))
         .background(Brush.linearGradient(listOf(Color(0xFF1C6BE0), Color(0xFF0B3C94))))
         .border(3.dp, if (chosen) Palette.Or else Color.Transparent, RoundedCornerShape(18.dp))
-        .clickable(role = Role.RadioButton, onClick = onClick).padding(14.dp),
-    horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically,
+        .clickable(role = Role.RadioButton, onClick = onClick).padding(horizontal = 4.dp, vertical = 10.dp),
+    verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally,
 ) {
-    Box(Modifier.size(82.dp, 72.dp)) {
-        if (g == RamicubeDef) {
-            // Un 7 rouge, un 7 bleu et un joker.
-            TileFace(ROUGE * 13 + 6, Modifier.offset(0.dp, 8.dp).size(32.dp, 42.dp).rotate(-10f))
-            TileFace(BLEU * 13 + 6, Modifier.offset(25.dp, 14.dp).size(32.dp, 42.dp))
-            TileFace(104, Modifier.offset(50.dp, 9.dp).size(32.dp, 42.dp).rotate(9f))
-        } else {
-            CardFace(PIQUE * 13 + 10, Modifier.offset(6.dp, 5.dp).size(44.dp, 62.dp).rotate(-10f))
-            CardFace(COEUR * 13 + 11, Modifier.offset(32.dp, 5.dp).size(44.dp, 62.dp).rotate(8f))
+    val layout = Tables.find(g.id)
+    Box(Modifier.size(82.dp, 72.dp), contentAlignment = Alignment.Center) {
+        if (layout != null) GameIcon(layout, 72f) else Box(Modifier.size(82.dp, 72.dp)) {
+            if (g == RamicubeDef) {
+                // Un 7 rouge, un 7 bleu et un joker.
+                TileFace(ROUGE * 13 + 6, Modifier.offset(0.dp, 8.dp).size(32.dp, 42.dp).rotate(-10f))
+                TileFace(BLEU * 13 + 6, Modifier.offset(25.dp, 14.dp).size(32.dp, 42.dp))
+                TileFace(104, Modifier.offset(50.dp, 9.dp).size(32.dp, 42.dp).rotate(9f))
+            } else {
+                CardFace(PIQUE * 13 + 10, Modifier.offset(6.dp, 5.dp).size(44.dp, 62.dp).rotate(-10f))
+                CardFace(COEUR * 13 + 11, Modifier.offset(32.dp, 5.dp).size(44.dp, 62.dp).rotate(8f))
+            }
         }
     }
-    Column {
-        Heading(g.name)
-        Text(g.tagline, style = MaterialTheme.typography.bodyMedium)
-    }
+    Text(g.name, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
 }
 
 @Composable

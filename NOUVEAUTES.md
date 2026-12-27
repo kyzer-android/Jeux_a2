@@ -2,6 +2,12 @@
 
 Modifier ce fichier sur `main` ou `gin-rami` lance la publication (voir `.github/workflows/publish.yml`).
 
+## Sept nouveaux jeux
+
+- Awalé, Othello, backgammon, Jaipur, Skip-Bo, Phase 10 et cribbage
+- Tous en local, en ligne ou contre le bot, avec chrono, appel audio et reprise de partie
+- Plateaux et pions en 3D ; on touche ou on fait glisser
+
 ## Ramicube : couper une suite
 
 - Prendre une tuile au milieu d'une suite la coupe en deux

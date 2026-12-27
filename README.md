@@ -1,6 +1,6 @@
 # Jeux à 2
 
-App Android de jeux à deux, un téléphone chacun. Deux jeux : le gin rami et le Ramicube.
+App Android de jeux à deux, un téléphone chacun : gin rami, Ramicube, awalé, Othello, backgammon, Jaipur, Skip-Bo, Phase 10 et cribbage.
 
 - **En local** : les téléphones du même Wi-Fi qui ont l'app ouverte se voient tout seuls.
 - **En ligne** : par le serveur, avec une alerte si l'app de l'autre est fermée.
@@ -47,10 +47,17 @@ Elle ne prouve donc pas l'origine d'un APK : n'installer que ceux du serveur ou 
 | `maj/` | mise à jour obligatoire |
 | `ginrami/` | règles (barème dans `GinRules.kt`) et bot |
 | `ramicube/` | règles, arbitre, disposition de la table et bot |
-| `ui/` | écrans |
+| `awale/`, `othello/`, `backgammon/`, `jaipur/`, `skipbo/`, `phase10/`, `cribbage/` | règles, bot et description de la table de chaque jeu |
+| `scene/` | vocabulaire commun pour décrire une table : objets, zones touchables, textes, perspective |
+| `ui/` | écrans ; `SceneTable.kt` dessine toutes les tables décrites avec `scene/` |
 | `server/` | serveur Node : présence, invitations, relais, APK |
 | `outils/` | génération des avatars, des sons et du décor 3D |
 
 Les étapes sont décrites dans `core/Catalogue.kt`. Le serveur n'a rien à savoir du nouveau jeu.
+
+Les plateaux et les pions viennent de `outils/decor/plateaux.py` (Blender), rangés dans l'app par `plateaux_webp.py`.
+
+Othello, Jaipur, Skip-Bo et Phase 10 sont des marques de leurs éditeurs, sans lien avec ce projet. Les dessins sont originaux.
+Pour changer le nom affiché d'un jeu : `name` dans sa fiche `GameDef`.
 
 Polices Outfit et Oswald sous licence OFL (`licences/`).
