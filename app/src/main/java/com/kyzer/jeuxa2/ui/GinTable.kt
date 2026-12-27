@@ -215,6 +215,13 @@ private fun BoxScope.TableTop(v: GinView, s: SessionState.Playing, vm: AppViewMo
         launches[card] = Launch(at + Offset(HAND_W / 2, HAND_H / 2), slot(hand.indexOf(card), hand.size).second, HAND_W / PILE_W)
     }
 
+    // Branche d'essai seulement : dit au robot ce qui est à l'écran.
+    LaunchedEffect(v, deal.done, hand) {
+        val j = org.json.JSONObject().put("game", "gin-rami").put("dealt", deal.done).put("mine", v.myTurn).put("hand", v.handNo).put("main", org.json.JSONArray(hand)).put("end", v.result != null)
+            .put("pass", v.canPass).put("draw", v.canDraw).put("take", v.canTake).put("throw", v.canDiscard).put("taken", v.taken ?: -1).put("drawn", v.drawn ?: -1).put("top", v.top ?: -1).put("move", v.stock * 100 + v.hand.size * 10 + v.turn)
+        android.util.Log.i("TABLE", j.toString())
+    }
+
     OpponentHand(v.oppCount, deal)
     Piles(v, deal, launches, lifted = held?.takeIf { !it.mine })
     OpponentFlight(v)

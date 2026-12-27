@@ -149,20 +149,6 @@ fun SceneTable(layout: Layout, s: SessionState.Playing, vm: AppViewModel, onLeav
         }
     }
 
-    // Branche d'essai seulement : dit au robot ce qui est à l'écran.
-    LaunchedEffect(table, dealt, sent) {
-        val j = org.json.JSONObject().put("game", s.gameId).put("move", c.moveNo).put("turn", c.turnNo).put("hand", c.handNo).put("stage", c.stage.name).put("mine", table.me.active).put("dealt", dealt).put("sent", sent)
-            .put("ids", org.json.JSONArray(ids)).put("prompt", table.prompt).put("scores", org.json.JSONArray(c.scores)).put("end", table.end != null)
-            .put("acts", org.json.JSONArray(table.acts.map { (if (it.on) "" else "-") + it.id }))
-            .put("tap", org.json.JSONObject().apply {
-                table.zones.filter { it.tap }.forEach { put(it.id, "${(it.x + it.w / 2).toInt()},${(it.y + it.h / 2).toInt()}") }
-                table.zones.filter { !it.tap }.forEach { put("!" + it.id, "${(it.x + it.w / 2).toInt()},${(it.y + it.h / 2).toInt()}") }
-                table.sprites.filter { it.tap || it.drag }.forEach { put(it.key, "${it.x.toInt()},${it.y.toInt()}") }
-            })
-        layout.def.bot?.play(s.view)?.let { a -> if (a.optJSONArray("g") != null) a.remove("g"); j.put("bot", a) }
-        android.util.Log.i("TABLE", j.toString())
-    }
-
     fun apply(n: Next) {
         ids = n.pick.ids
         draft = n.pick.draft
@@ -176,6 +162,23 @@ fun SceneTable(layout: Layout, s: SessionState.Playing, vm: AppViewModel, onLeav
     val order = remember(c.match, c.handNo) { mutableStateOf(table.hand?.let { if (dealt) it.cards.sortedWith(it.sorts[0]) else it.cards }.orEmpty()) }
     val dealing = remember(c.match, c.handNo) { !dealt }
     LaunchedEffect(c.match, c.handNo, dealt) { if (dealt && dealing) table.hand?.let { order.value = order.value.sortedWith(it.sorts[0]) } }
+
+    // Branche d'essai seulement : dit au robot ce qui est à l'écran.
+    LaunchedEffect(table, dealt, sent, order.value) {
+        val main = table.hand?.let { h -> HandOrder.arrange(order.value, h.cards) }.orEmpty()
+        val j = org.json.JSONObject().put("game", s.gameId).put("move", c.moveNo).put("turn", c.turnNo).put("hand", c.handNo).put("stage", c.stage.name).put("mine", table.me.active).put("dealt", dealt).put("sent", sent)
+            .put("ids", org.json.JSONArray(ids)).put("prompt", table.prompt).put("scores", org.json.JSONArray(c.scores)).put("end", table.end != null)
+            .put("acts", org.json.JSONArray(table.acts.map { (if (it.on) "" else "-") + it.id }))
+            .put("tap", org.json.JSONObject().apply {
+                table.zones.filter { it.tap }.forEach { put(it.id, "${(it.x + it.w / 2).toInt()},${(it.y + it.h / 2).toInt()}") }
+                table.zones.filter { !it.tap }.forEach { put("!" + it.id, "${(it.x + it.w / 2).toInt()},${(it.y + it.h / 2).toInt()}") }
+                main.forEachIndexed { i, card -> table.hand!!.fan.slot(i, main.size).let { put("c$card", "${(it.x + 15).toInt()},${(it.y + 60).toInt()}") } }
+                table.sprites.filter { it.tap || it.drag }.forEach { put(it.key, "${it.x.toInt()},${it.y.toInt()}") }
+            })
+        j.put("main", org.json.JSONArray(main)).put("draft", org.json.JSONArray(draft.map { it.toString() })).put("free", table.free)
+        layout.def.bot?.play(s.view)?.let { a -> j.put("bot", a) }
+        android.util.Log.i("TABLE", j.toString())
+    }
 
     StageLayer {
         SceneObjects(
