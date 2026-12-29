@@ -78,6 +78,9 @@ object BackgammonTable : Layout {
         return Zone("p$x", (a.x + b.x) / 2 - w / 2, top, w, kotlin.math.abs(a.y - b.y) + 10)
     }
 
+    /** Pion du joueur [p] : chacun garde sa couleur, la même sur les deux téléphones. */
+    private fun man(p: Int) = Look.Piece(if (p == 0) Art.IVOIRE else Art.BORDEAUX)
+
     override fun table(view: JSONObject, pick: Pick, opponent: String): Table {
         val c = Common(view)
         val b = Board(view)
@@ -98,7 +101,7 @@ object BackgammonTable : Layout {
                     val at = Camera.at(wx, wy, wz)
                     val top = i == ids.lastIndex
                     sprites += Sprite(
-                        "m$p-$id", Look.Piece(if (mine) Art.IVOIRE else Art.BORDEAUX), at.x, at.y, 2 * MAN * Camera.scale(wy, wz) * 1.03f,
+                        "m$p-$id", man(p), at.x, at.y, 2 * MAN * Camera.scale(wy, wz) * 1.03f,
                         z = 20 + i, drag = mine && top && x in starts,
                     )
                     if (mine && top && x == chosen) marks += Mark.Ring(at.x, at.y, 19f, 18f, Ink.OR, over = true)
@@ -133,16 +136,18 @@ object BackgammonTable : Layout {
 
         // Les dés du joueur qui joue : les siens à droite pour moi, à gauche pour l'autre.
         if (b.step == Todo.MOVE && c.playing || c.stage != Stage.PLAY && b.rolled.isNotEmpty()) {
-            val dice = if (b.rolled[0] == b.rolled[1]) List(4) { b.rolled[0] } else b.rolled
+            // Un double se joue quatre fois : chacun des deux dés sert deux fois, l'un après l'autre.
+            val double = b.rolled[0] == b.rolled[1]
+            val used = 4 - b.left.size
             val left = b.left.toMutableList()
             val fresh = c.eventType in listOf("roll", "deal")
-            dice.forEachIndexed { i, d ->
+            b.rolled.forEachIndexed { i, d ->
                 val middle = if (c.turn == c.me) RIGHT - 3 * PITCH + .1f else LEFT + 3 * PITCH + .1f
-                val wx = middle + (i - (dice.size - 1) / 2f) * .56f
+                val wx = middle + (i - .5f) * .56f
                 val at = Camera.at(wx, 0f, .19f)
                 sprites += Sprite(
-                    "d${c.turnNo}-$i", Look.Piece(Art.entries[Art.DE1.ordinal + d - 1]), at.x, at.y, .60f * 87.5f, z = 60, dim = !left.remove(d),
-                    tilt = listOf(8f, -10f, 5f, -6f)[i], from = From(at.x + (if (c.turn == c.me) 120 else -120), at.y - 60, 30f).takeIf { fresh },
+                    "d${c.turnNo}-$i", Look.Piece(Art.entries[Art.DE1.ordinal + d - 1]), at.x, at.y, .60f * 87.5f, z = 60,
+                    dim = if (double) used >= 2 * i + 2 else !left.remove(d), half = double && used == 2 * i + 1, tilt = if (i == 0) 8f else -10f, from = From(at.x + (if (c.turn == c.me) 120 else -120), at.y - 60, 30f).takeIf { fresh },
                 )
             }
         }
@@ -199,7 +204,7 @@ object BackgammonTable : Layout {
                 End(
                     title = c.matchTitle(opponent) ?: if (win > 0) "Tu gagnes la manche" else "$opponent gagne la manche",
                     lines = listOf(c.opp to "Pions sortis par $opponent", c.me to "Pions que tu as sortis").map { (p, l) ->
-                        EndLine(l, listOf(Look.Piece(if (p == c.me) Art.IVOIRE else Art.BORDEAUX)), "", "${b.pos.men[p][0]}")
+                        EndLine(l, listOf(man(p)), "", "${b.pos.men[p][0]}")
                     },
                     gain = "+${r.getInt("points")}",
                     summary = when (type) {

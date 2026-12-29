@@ -2,6 +2,12 @@
 
 La publication se lance à la main : onglet Actions, « Publier ».
 
+## Batterie et backgammon
+
+- Téléphone verrouillé ou app quittée pendant une partie : contre le bot, le réseau se coupe tout de suite ; à deux, au bout de 2 minutes, ou 2 minutes après la fin de l'appel audio. La partie reprend au même point au retour
+- Backgammon : chaque joueur a sa couleur, la même sur les deux téléphones
+- Backgammon : un double montre deux dés, qui s'usent moitié par moitié
+
 ## La même main dans tous les jeux de cartes
 
 - Phase 10, Skip-Bo, cribbage et Jaipur utilisent la main du gin rami : on range ses cartes en les glissant, à tout moment, et elles restent où on les pose

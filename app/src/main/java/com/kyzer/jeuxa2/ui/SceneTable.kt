@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextMeasurer
@@ -365,7 +367,10 @@ private fun SpriteView(s: Sprite, pose: SpritePose, held: Held?, wait: Int, meas
         },
     ) {
         if (edge != null) Canvas(Modifier.fillMaxSize()) { halo(Offset.Zero, size, size.width * .13f, edge, density) }
-        LookView(shown, Modifier.fillMaxSize(), edge, measurer)
+        if (s.half) {
+            LookView(shown, Modifier.fillMaxSize().graphicsLayer { alpha = .55f }, edge, measurer)
+            LookView(shown, Modifier.fillMaxSize().drawWithContent { clipRect(right = size.width / 2) { this@drawWithContent.drawContent() } }, edge, measurer)
+        } else LookView(shown, Modifier.fillMaxSize(), edge, measurer)
         if (s.tag.isNotEmpty()) Canvas(Modifier.fillMaxSize()) {
             val r = size.width * .2f
             val at = Offset(r * 1.15f, size.height - r * 1.15f)

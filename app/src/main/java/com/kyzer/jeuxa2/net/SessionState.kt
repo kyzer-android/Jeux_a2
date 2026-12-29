@@ -35,8 +35,11 @@ interface Session {
     fun act(action: JSONObject)
     fun stop()
 
-    /** L'app passe à l'arrière-plan ou en revient. Sans effet en réseau : l'autre joueur attend. */
+    /** L'app passe à l'arrière-plan ou en revient. Sans effet en réseau : voir [setAsleep]. */
     fun setPaused(paused: Boolean) = Unit
+
+    /** Partie à deux : ferme les connexions quand l'app est restée à l'arrière-plan, et les rouvre à son retour. */
+    fun setAsleep(asleep: Boolean) = Unit
 
     /** J'ouvre ou je ferme le menu de la table : mon chrono s'arrête tant que je le lis, mais pas celui de l'autre. */
     fun setMenu(open: Boolean)

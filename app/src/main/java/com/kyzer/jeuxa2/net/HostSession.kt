@@ -9,6 +9,7 @@ import java.io.IOException
 import java.net.ServerSocket
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 /**
@@ -33,7 +34,7 @@ class HostSession(
 ) : Session {
 
     private val exec = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "jeux-hote").apply { isDaemon = true } }
-    private val server: ServerSocket? = port?.let {
+    @Volatile private var server: ServerSocket? = port?.let {
         try {
             ServerSocket(it)
         } catch (_: IOException) {
@@ -63,12 +64,62 @@ class HostSession(
     private var quiet = false
     private fun silence() = (System.nanoTime() - heardAt) / 1_000_000
 
-    val port: Int get() = server?.localPort ?: 0
+    /** Port où l'invité me retrouve, le même après une mise en veille ; 0 en ligne. */
+    val port: Int = server?.localPort ?: 0
+    @Volatile private var stopped = false
+    private var asleep = false
+    private var pulse: ScheduledFuture<*>? = null
 
     init {
-        server?.let { Thread({ acceptLoop(it) }, "jeux-accueil").apply { isDaemon = true }.start() }
-        run { publish() }
-        exec.scheduleWithFixedDelay({ beat() }, Protocol.BEAT_MS, Protocol.BEAT_MS, TimeUnit.MILLISECONDS)
+        server?.let(::listen)
+        run {
+            startPulse()
+            publish()
+        }
+    }
+
+    private fun listen(on: ServerSocket) = Thread({ acceptLoop(on) }, "jeux-accueil").apply { isDaemon = true }.start()
+
+    private fun startPulse() {
+        pulse?.cancel(false)
+        pulse = exec.scheduleWithFixedDelay({ beat() }, Protocol.BEAT_MS, Protocol.BEAT_MS, TimeUnit.MILLISECONDS)
+    }
+
+    override fun setAsleep(asleep: Boolean) = run {
+        if (this.asleep == asleep) return@run
+        this.asleep = asleep
+        if (asleep) {
+            pulse?.cancel(false)
+            closeServer()
+            val old = guest
+            guest = null
+            menu[1] = false
+            old?.close()
+            publish()
+        } else {
+            startPulse()
+            if (port > 0) reopen()
+        }
+    }
+
+    /** Écoute de nouveau au même endroit : l'invité y revient tout seul. */
+    private fun reopen() {
+        if (asleep || stopped || server?.isClosed == false) return
+        try {
+            val again = ServerSocket(port)
+            server = again
+            if (stopped) again.close() else listen(again)
+        } catch (_: IOException) {
+            // Port pas encore libéré : on réessaie.
+            exec.schedule({ reopen() }, 1, TimeUnit.SECONDS)
+        }
+    }
+
+    private fun closeServer() {
+        try {
+            server?.close()
+        } catch (_: IOException) {
+        }
     }
 
     /** Fait signe à l'autre, et vérifie qu'il répond encore. */
@@ -89,15 +140,13 @@ class HostSession(
     }
 
     override fun stop() {
+        stopped = true
         run {
             guest?.sendAndClose(JSONObject().put("t", "bye"))
             guest = null
             exec.shutdown()
         }
-        try {
-            server?.close()
-        } catch (_: IOException) {
-        }
+        closeServer()
     }
 
     private fun run(block: () -> Unit) {
@@ -136,6 +185,8 @@ class HostSession(
     }
 
     private fun handle(c: Link, m: JSONObject) {
+        // Arrivé juste avant la mise en veille : il reviendra.
+        if (asleep) return c.close()
         if (c !== guest) {
             if (m.optString("t") == "hello") welcome(c, m) else c.close()
             return

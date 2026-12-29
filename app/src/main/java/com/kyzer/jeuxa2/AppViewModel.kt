@@ -102,6 +102,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
             effects.buzz()
         }
         voice.value = state
+        standby.talk(state.step != VoiceStep.OFF && state.step != VoiceStep.ASKED)
     }
 
     fun askToTalk() = call.ask()
@@ -157,6 +158,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         Push.appVisible = true
         Push.hideAll(getApplication())
         current?.setPaused(false)
+        standby.show()
         joinNetworks()
         checkUpdate()
     }
@@ -165,8 +167,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         visible = false
         Push.appVisible = false
         current?.setPaused(true)
-        // Pendant une partie, on garde la connexion le plus longtemps possible.
-        if (current == null) leaveNetworks()
+        // Pendant une partie à deux, la connexion de la partie tient encore un moment ; tout le reste s'arrête.
+        val playing = current
+        if (playing == null || playing is SoloSession) leaveNetworks() else {
+            leaveSearch()
+            if (online.table == null) online.disconnect()
+            standby.hide()
+        }
+    }
+
+    private val standby = Standby(
+        later = { ms, block -> viewModelScope.launch { delay(ms); block() } },
+        onSleep = ::sleep, onWake = { current?.setAsleep(false) },
+    )
+
+    /** L'app n'est plus à l'écran depuis un moment : la partie se met en veille, l'autre me voit déconnecté. */
+    private fun sleep() {
+        // Une invitation sans réponse est retirée.
+        outgoing.value?.cancel?.invoke()
+        outgoing.value = null
+        call.stop()
+        current?.setAsleep(true)
+        val table = online.table
+        // La table est gardée : on la retrouve en se reconnectant.
+        online.disconnect()
+        table?.let { onPeer(it, false) }
     }
 
     /** Devient visible des autres joueurs, sur le Wi-Fi et en ligne, dès que l'app est ouverte. */
@@ -192,11 +217,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         if (hasPassword) online.connect(storage.serverUrl, storage.password, identity())
     }
 
-    private fun leaveNetworks() {
+    /** Ne cherche plus les joueurs du Wi-Fi, et n'est plus trouvé par eux. */
+    private fun leaveSearch() {
         discovery.stop()
         lan?.close()
         lan = null
         lanPlayers.value = emptyList()
+    }
+
+    private fun leaveNetworks() {
+        leaveSearch()
         incoming.value = null
         outgoing.value?.cancel?.invoke()
         outgoing.value = null

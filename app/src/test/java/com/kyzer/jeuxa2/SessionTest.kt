@@ -12,6 +12,7 @@ import com.kyzer.jeuxa2.net.Peer
 import com.kyzer.jeuxa2.net.RelayGuestSession
 import com.kyzer.jeuxa2.net.SessionState
 import com.kyzer.jeuxa2.net.SoloSession
+import com.kyzer.jeuxa2.net.Standby
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -338,5 +339,113 @@ class SessionTest {
             val game = def.create(def.defaultTarget)
             assertTrue(def.id, game.awaited.isNotEmpty() && game.awaited.all { it in 0..1 })
         }
+    }
+
+    // ------------------------------------------------------------ Mise en veille
+
+    @Test fun `en veille, la partie locale se coupe et reprend, chez l'hote comme chez l'invite`() {
+        val host = host(turnMs = 60_000)
+        val guest = guest(host.port)
+        waitFor("debut") { h.up && g.up }
+        val hand = g.view!!.getJSONArray("hand").toString()
+        for ((name, side) in listOf("hote" to host, "invite" to guest)) {
+            side.setAsleep(true)
+            waitFor("veille $name") { !h.up && !g.up }
+            assertTrue("$name : le chrono attend", (h as SessionState.Playing).clock?.running != true)
+            // L'autre essaie de revenir : rien ne se rouvre pendant la veille.
+            Thread.sleep(3_500)
+            assertTrue("$name : encore en veille", !h.up && !g.up)
+            side.setAsleep(false)
+            waitFor("reveil $name") { h.up && g.up }
+            assertEquals(hand, g.view!!.getJSONArray("hand").toString())
+        }
+        // Les deux dorment, puis reviennent l'un apres l'autre.
+        host.setAsleep(true)
+        guest.setAsleep(true)
+        waitFor("double veille") { !h.up && !g.up }
+        guest.setAsleep(false)
+        host.setAsleep(false)
+        waitFor("double reveil") { h.up && g.up }
+        // Aller-retour immediat : une seule ecoute, toujours au meme endroit.
+        repeat(5) { host.setAsleep(true); host.setAsleep(false) }
+        waitFor("aller-retour, coupure") { !g.up }
+        waitFor("aller-retour, retour") { h.up && g.up }
+        val turn = h.view!!.getInt("turn")
+        (if (turn == 0) host else guest).act(JSONObject().put("t", "take"))
+        waitFor("coup apres reveil") { g.view!!.getString("phase") == "DISCARD" }
+        // Quitter en veille ne laisse rien ouvert.
+        val port = host.port
+        host.setAsleep(true)
+        host.stop()
+        guest.stop()
+        Thread.sleep(300)
+        java.net.ServerSocket(port).close()
+    }
+
+    @Test fun `en veille, la partie relayee reprend au meme point`() {
+        class Pipe(val to: (JSONObject) -> Unit) : Link {
+            override fun send(message: JSONObject) = to(JSONObject(message.toString()))
+            override fun sendAndClose(message: JSONObject) = send(message)
+            override fun close() = Unit
+        }
+        var up = true
+        lateinit var guest: RelayGuestSession
+        val host = HostSession(GinRamiDef, hostId, null, 60_000, 150, null, Peer("G", "Bob", ""), { h = it }, { })
+        var toGuest = Pipe { if (up) guest.receive(it) }
+        guest = RelayGuestSession(guestId, Pipe { if (up) host.receive(toGuest, it) }) { g = it }
+        guest.peerOnline(true)
+        waitFor("debut") { h.up && g.up }
+        val hand = h.view!!.getJSONArray("hand").toString()
+        // Ce que fait l'app de l'hote : elle ferme sa connexion, le serveur previent l'invite.
+        host.setAsleep(true)
+        up = false
+        host.lost(toGuest)
+        guest.peerOnline(false)
+        waitFor("veille") { !h.up && !g.up }
+        host.setAsleep(false)
+        up = true
+        toGuest = Pipe { if (up) guest.receive(it) }
+        guest.peerOnline(true)
+        waitFor("reveil") { h.up && g.up }
+        assertEquals(hand, h.view!!.getJSONArray("hand").toString())
+        // Et chez l'invite.
+        guest.setAsleep(true)
+        host.lost(toGuest)
+        waitFor("veille invite") { !h.up && !g.up }
+        guest.setAsleep(false)
+        toGuest = Pipe { guest.receive(it) }
+        guest.peerOnline(true)
+        waitFor("reveil invite") { h.up && g.up }
+        host.stop()
+        guest.stop()
+    }
+
+    @Test fun `la veille attend deux minutes, et la fin de l'appel`() {
+        val waits = mutableListOf<() -> Unit>()
+        var log = ""
+        val s = Standby({ ms, block -> assertEquals(120_000L, ms); waits += block }, { log += "dort " }, { log += "revient " })
+        fun elapse() = waits.toList().also { waits.clear() }.forEach { it() }
+        // Retour avant la fin du delai : rien n'est coupe.
+        s.hide(); s.show(); elapse()
+        assertEquals("", log)
+        // Parti, revenu, reparti : l'ancien delai ne compte plus.
+        s.hide(); val old = waits.toList(); waits.clear(); s.show(); s.hide(); old.forEach { it() }
+        assertEquals("", log)
+        elapse()
+        assertEquals("dort ", log)
+        s.show()
+        assertEquals("dort revient ", log)
+        // Pendant un appel, rien ; le delai repart a la fin de l'appel.
+        log = ""
+        s.talk(true); s.hide(); elapse()
+        assertEquals("", log)
+        s.talk(false)
+        assertEquals(1, waits.size)
+        elapse()
+        assertEquals("dort ", log)
+        // Un appel commence juste apres le depart : le delai deja lance est annule.
+        s.show(); log = ""
+        s.hide(); s.talk(true); elapse()
+        assertEquals("", log)
     }
 }

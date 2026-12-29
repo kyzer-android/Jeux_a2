@@ -7,6 +7,8 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 /** Ce que fait un invité quel que soit le réseau : se présenter, afficher ce que l'hôte envoie. */
@@ -20,8 +22,29 @@ abstract class GuestBase(private val me: Identity, private val onState: (Session
     @Volatile private var heardAt = System.nanoTime()
     private val pulse = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "jeux-signe").apply { isDaemon = true } }
 
+    private var beats: ScheduledFuture<*>? = null
+
+    /** App en veille : plus rien ne part ni ne se reconnecte. */
+    @Volatile protected var asleep = false
+        private set
+
     init {
-        pulse.scheduleWithFixedDelay({ beat() }, Protocol.BEAT_MS, Protocol.BEAT_MS, TimeUnit.MILLISECONDS)
+        startPulse()
+    }
+
+    private fun startPulse() {
+        try {
+            beats = pulse.scheduleWithFixedDelay({ beat() }, Protocol.BEAT_MS, Protocol.BEAT_MS, TimeUnit.MILLISECONDS)
+        } catch (_: RejectedExecutionException) {
+            // Partie quittée.
+        }
+    }
+
+    override fun setAsleep(asleep: Boolean) {
+        if (this.asleep == asleep) return
+        this.asleep = asleep
+        beats?.cancel(false)
+        if (asleep) lost() else startPulse()
     }
 
     /** Fait signe à l'hôte, et arrête le chrono affiché s'il ne répond plus. */
@@ -97,6 +120,9 @@ class GuestSession(
     @Volatile private var connection: LineConnection? = null
     private val stopped = CountDownLatch(1)
 
+    /** Ouvert tant que l'app n'est pas en veille. */
+    @Volatile private var gate = CountDownLatch(0)
+
     init {
         onState(SessionState.Connecting)
         Thread({ connectLoop() }, "jeux-invite").apply { isDaemon = true }.start()
@@ -108,20 +134,29 @@ class GuestSession(
 
     override fun shutdown() {
         stopped.countDown()
+        gate.countDown()
         connection?.close()
+    }
+
+    override fun setAsleep(asleep: Boolean) {
+        if (asleep && !this.asleep) gate = CountDownLatch(1)
+        super.setAsleep(asleep)
+        if (asleep) connection?.close() else gate.countDown()
     }
 
     private fun connectLoop() {
         var failures = 0
         while (running) {
+            gate.await()
+            if (!running) return
             val done = CountDownLatch(1)
             try {
                 val c = LineConnection(open(), onMessage = { _, m -> receive(m) }, onClosed = { done.countDown() })
                 connection = c
                 c.start()
                 hello()
-                // stop() a pu passer pendant la connexion.
-                if (!running) c.close()
+                // stop() ou la mise en veille a pu passer pendant la connexion.
+                if (!running || asleep) c.close()
                 done.await()
                 connection = null
                 failures = 0
