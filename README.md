@@ -4,7 +4,7 @@ App Android de jeux à deux, un téléphone chacun : gin rami, Ramicube, awalé,
 
 - **En local** : les téléphones du même Wi-Fi qui ont l'app ouverte se voient tout seuls.
 - **En ligne** : par le serveur, avec une alerte si l'app de l'autre est fermée.
-- **Contre le bot** : pour s'entraîner seul.
+- **Contre le bot** : pour s'entraîner seul. La partie est gardée sur le téléphone, une par jeu.
 
 Celui qui invite tient la partie sur son téléphone ; il peut la reprendre plus tard avec le même joueur.
 

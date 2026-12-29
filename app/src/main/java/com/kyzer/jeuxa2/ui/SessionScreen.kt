@@ -83,9 +83,13 @@ fun SessionScreen(vm: AppViewModel) {
             onDismissRequest = { confirmLeave = false },
             title = { Text("Quitter la partie ?") },
             text = {
+                val playing = state as? SessionState.Playing
                 Text(
-                    if ((state as? SessionState.Playing)?.solo == true) "Une partie contre le bot n'est pas gardée."
-                    else "Elle est gardée sur le téléphone de celui qui a invité. Il pourra la reprendre en invitant à nouveau le même joueur."
+                    when {
+                        playing?.solo != true -> "Elle est gardée sur le téléphone de celui qui a invité. Il pourra la reprendre en invitant à nouveau le même joueur."
+                        playing.view.optString("phase") == "MATCH_OVER" -> "Elle est terminée."
+                        else -> "Elle est gardée sur ce téléphone. Tu la retrouveras dans « Contre le bot »."
+                    }
                 )
             },
             confirmButton = { TextButton({ confirmLeave = false; vm.home() }) { Text("Quitter") } },

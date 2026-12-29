@@ -2,6 +2,11 @@
 
 La publication se lance à la main : onglet Actions, « Publier ».
 
+## Reprendre une partie contre le bot
+
+- La partie est enregistrée à chaque coup, une par jeu : on peut quitter, fermer l'app et la reprendre plus tard
+- « Reprendre » ou « Nouvelle » dans « Contre le bot »
+
 ## Batterie et backgammon
 
 - Téléphone verrouillé ou app quittée pendant une partie : contre le bot, le réseau se coupe tout de suite ; à deux, au bout de 2 minutes, ou 2 minutes après la fin de l'appel audio. La partie reprend au même point au retour

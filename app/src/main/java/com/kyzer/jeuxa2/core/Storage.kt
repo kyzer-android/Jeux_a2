@@ -24,6 +24,10 @@ class Storage(context: Context) {
     private val prefs = context.getSharedPreferences("jeuxa2", Context.MODE_PRIVATE)
     private val saveFile = AtomicFile(File(context.filesDir, "partie_en_cours.json"))
 
+    /** Parties contre le bot : un fichier par jeu. */
+    private val soloDir = File(context.filesDir, "bot").apply { mkdirs() }
+    private fun soloFile(gameId: String) = AtomicFile(File(soloDir, "$gameId.json"))
+
     /** Identifiant de ce téléphone : permet à l'hôte de reconnaître son invité. */
     val playerId: String = prefs.getString("id", null)
         ?: UUID.randomUUID().toString().also { prefs.edit().putString("id", it).apply() }
@@ -66,24 +70,38 @@ class Storage(context: Context) {
         set(value) = prefs.edit().putBoolean("vibration", value).apply()
 
     @Synchronized
-    fun savedGame(): JSONObject? = runCatching { JSONObject(saveFile.readFully().toString(Charsets.UTF_8)) }.getOrNull()
+    fun savedGame(): JSONObject? = read(saveFile)
 
     @Synchronized
-    fun saveGame(state: JSONObject?) {
+    fun saveGame(state: JSONObject?) = write(saveFile, state)
+
+    @Synchronized
+    fun savedSolo(gameId: String): JSONObject? = read(soloFile(gameId))
+
+    @Synchronized
+    fun saveSolo(gameId: String, state: JSONObject?) = write(soloFile(gameId), state)
+
+    /** Jeux qui ont une partie contre le bot à reprendre, la dernière jouée d'abord. */
+    @Synchronized
+    fun soloGames(): List<String> = soloDir.listFiles().orEmpty().filter { it.extension == "json" }.sortedByDescending { it.lastModified() }.map { it.nameWithoutExtension }
+
+    private fun read(file: AtomicFile): JSONObject? = runCatching { JSONObject(file.readFully().toString(Charsets.UTF_8)) }.getOrNull()
+
+    private fun write(file: AtomicFile, state: JSONObject?) {
         if (state == null) {
-            saveFile.delete()
+            file.delete()
             return
         }
         val out = try {
-            saveFile.startWrite()
+            file.startWrite()
         } catch (_: IOException) {
             return
         }
         try {
             out.write(state.toString().toByteArray())
-            saveFile.finishWrite(out)
+            file.finishWrite(out)
         } catch (_: IOException) {
-            saveFile.failWrite(out)
+            file.failWrite(out)
         }
     }
 

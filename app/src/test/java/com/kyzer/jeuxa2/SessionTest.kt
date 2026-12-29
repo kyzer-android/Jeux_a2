@@ -1,5 +1,6 @@
 package com.kyzer.jeuxa2
 
+import com.kyzer.jeuxa2.core.Catalogue
 import com.kyzer.jeuxa2.ginrami.GinBot
 import com.kyzer.jeuxa2.ginrami.GinRamiDef
 import com.kyzer.jeuxa2.net.GuestSession
@@ -447,5 +448,64 @@ class SessionTest {
         s.show(); log = ""
         s.hide(); s.talk(true); elapse()
         assertEquals("", log)
+    }
+
+    // ------------------------------------------------------------ Partie contre le bot gardee
+
+    @Test fun `quitter puis reprendre contre le bot, dans tous les jeux`() {
+        for (def in Catalogue.games) {
+            val bot = def.bot ?: continue
+            val views = java.util.concurrent.LinkedBlockingQueue<JSONObject>()
+            var kept: JSONObject? = null
+            var saves = 0
+            fun open(saved: JSONObject?) = SoloSession(
+                def, bot, turnMs = 90_000, target = def.targets.min(), delayMs = 0, saved = saved,
+                onSave = { kept = it?.let { s -> JSONObject(s.toString()) }; saves++ },
+            ) { views += JSONObject((it as SessionState.Playing).view.toString()) }
+            /** Joue la main du joueur avec le bot, [moves] coups au plus. Vrai si la partie est finie. */
+            fun play(s: SoloSession, moves: Int): Boolean {
+                var left = moves
+                while (true) {
+                    val v = views.poll(20, java.util.concurrent.TimeUnit.SECONDS) ?: error("${def.id} : bloque")
+                    if (v.getString("phase") == "MATCH_OVER") return true
+                    if (views.isNotEmpty()) continue
+                    if (left-- == 0) return false
+                    bot.play(v)?.let(s::act) ?: left++
+                }
+            }
+            val first = open(null)
+            check(!play(first, 6)) { "${def.id} : deja fini" }
+            first.stop()
+            Thread.sleep(150)
+            val saved = kept ?: error("${def.id} : rien de garde")
+            assertEquals(def.id, saved.getString("game"))
+            views.clear()
+            // Reprise : exactement la meme partie, avec son temps par tour.
+            val expected = def.restore(JSONObject(saved.getJSONObject("state").toString())).viewFor(0)
+            val again = open(saved)
+            val shown = views.poll(10, java.util.concurrent.TimeUnit.SECONDS)!!
+            assertEquals(def.id, expected.toString(), shown.toString())
+            views.put(shown)
+            // Une partie menee au bout n'est plus a reprendre.
+            assertTrue(play(again, 100_000))
+            waitFor("${def.id} : fin") { kept == null }
+            again.stop()
+            assertTrue("${def.id} : gardee a chaque coup", saves > 6)
+        }
+    }
+
+    @Test fun `une sauvegarde illisible donne une nouvelle partie, et le reglage d'origine est garde`() {
+        var kept: JSONObject? = null
+        val broken = SoloSession(GinRamiDef, GinBot, turnMs = 30_000, saved = JSONObject("{\"state\":{\"x\":1}}"), onSave = { kept = it }) { h = it }
+        waitFor("nouvelle partie") { h.view != null && kept != null }
+        assertEquals(30_000L, (h as SessionState.Playing).clock!!.totalMs)
+        broken.stop()
+        val saved = JSONObject(kept.toString())
+        h = null
+        // Le temps par tour choisi entre-temps ne change pas la partie en cours.
+        val again = SoloSession(GinRamiDef, GinBot, turnMs = 60_000, saved = saved) { h = it }
+        waitFor("reprise") { h != null }
+        assertEquals(30_000L, (h as SessionState.Playing).clock!!.totalMs)
+        again.stop()
     }
 }

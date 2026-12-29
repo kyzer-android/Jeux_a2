@@ -20,7 +20,7 @@ sealed interface SessionState {
         val view: JSONObject,
         /** Null si les tours ne sont pas limités. */
         val clock: Clock? = null,
-        /** Contre le bot : ni réseau, ni sauvegarde, ni historique. */
+        /** Contre le bot : ni réseau, ni historique. */
         val solo: Boolean = false,
         /** L'adversaire a ouvert le menu alors que c'est à lui de jouer : le chrono est arrêté. */
         val opponentInMenu: Boolean = false,

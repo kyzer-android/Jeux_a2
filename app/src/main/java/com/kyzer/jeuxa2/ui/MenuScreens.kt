@@ -313,7 +313,12 @@ fun SoloScreen(vm: AppViewModel) = Page(side = { RulesPanel(vm) }) {
     Panel {
         Title("Contre le bot", vm::home)
         GamePicker(vm)
-        GameButton("Jouer", Modifier.fillMaxWidth(), onClick = vm::solo)
+        val game by vm.game.collectAsState()
+        val saved by vm.soloGames.collectAsState()
+        if (game.id in saved) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GameButton("Reprendre", Modifier.weight(1f)) { vm.solo(resume = true) }
+            GameButton("Nouvelle", Modifier.weight(1f), Tone.BLEU) { vm.solo(resume = false) }
+        } else GameButton("Jouer", Modifier.fillMaxWidth()) { vm.solo(resume = false) }
     }
 }
 

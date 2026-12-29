@@ -124,6 +124,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
     val history = MutableStateFlow(storage.history())
     val resumable = MutableStateFlow(readResumable())
     val game = MutableStateFlow(Catalogue.games.first())
+
+    /** Jeux qui ont une partie contre le bot à reprendre, la dernière jouée d'abord. */
+    val soloGames = MutableStateFlow(storage.soloGames())
+    private var soloOpened = false
     val incoming = MutableStateFlow<Incoming?>(null)
     val outgoing = MutableStateFlow<Outgoing?>(null)
 
@@ -292,6 +296,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
 
     fun open(target: Screen) {
         resumable.value = readResumable()
+        soloGames.value = storage.soloGames()
+        if (target == Screen.Solo && !soloOpened) {
+            // Après un redémarrage de l'app, la partie laissée en plan est proposée tout de suite.
+            soloOpened = true
+            soloGames.value.firstNotNullOfOrNull(Catalogue::find)?.let { game.value = it }
+        }
         screen.value = if (target == Screen.Online && !hasPassword) Screen.OnlineSetup else target
     }
 
@@ -492,13 +502,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
 
     // ------------------------------------------------------------ Parties
 
-    fun solo() {
+    /** Partie contre le bot : celle qui est gardée pour ce jeu si [resume], sinon une nouvelle, qui la remplace. */
+    fun solo(resume: Boolean) {
         val def = game.value
         val bot = def.bot ?: return
         closeSession()
         val gen = ++generation
         screen.value = Screen.Session
-        current = SoloSession(def, bot, turnFor(def) * 1000L, targetFor(def)) { onState(gen, it) }
+        current = SoloSession(
+            def, bot, turnFor(def) * 1000L, targetFor(def), saved = if (resume) storage.savedSolo(def.id) else null, onSave = { storage.saveSolo(def.id, it) },
+        ) { onState(gen, it) }
     }
 
     fun act(type: String, card: Int = -1) {
