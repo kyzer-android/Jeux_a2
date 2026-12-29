@@ -87,3 +87,5 @@ jobs:
           tags: |
             ghcr.io/kyzer-android/jeux-a2-server:${{ github.ref_name }}
             ${{ github.ref_name == 'main' && 'ghcr.io/kyzer-android/jeux-a2-server:latest' || '' }}
+          # AndroPortainer lit ce numéro et l'affiche à côté du tag.
+          labels: org.opencontainers.image.version=1.${{ env.CODE }}
