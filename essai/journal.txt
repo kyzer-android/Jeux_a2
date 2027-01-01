@@ -34,3 +34,9 @@ adresse de B ['10.0.2.15', '10.0.2.17']
    alerte Android fermee Mathieu
 capture 1 accueil-premier Mathieu
    ok 68 s
+== connexion
+capture 2 reglages Mathieu
+capture 3 refus Mathieu
+capture 4 accueil Mathieu
+capture 5 accueil-paysage Mathieu
+   ok 58 s
