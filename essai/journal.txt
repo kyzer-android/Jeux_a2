@@ -76,3 +76,19 @@ capture 15 accueil-en-cours Mathieu
 capture 16 accueil-en-cours Shirley
    meme partie f6d82899 rev 10 places ['a944', 'a256'] en cours
    ok 25 s
+== shirley-reprend
+   meme partie f6d82899 rev 10 places ['a944', 'a256'] en cours
+capture 17 invitation-reprise Mathieu
+    Mathieu chemin direct
+   coup [10, 10] -> 10 10
+capture 18 reprise-par-shirley Mathieu
+capture 19 reprise-par-shirley Shirley
+   meme partie f6d82899 rev 10 places ['a944', 'a256'] en cours
+   coup de Shirley 37
+   coup de Mathieu 29
+   coup de Shirley 46
+   meme partie f6d82899 rev 13 places ['a944', 'a256'] en cours
+capture 20 quitter Shirley
+    Mathieu chemin serveur
+capture 21 partie-fermee Mathieu
+   ok 46 s
