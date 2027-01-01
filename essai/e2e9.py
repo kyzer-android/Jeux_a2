@@ -34,6 +34,7 @@ class Tel:
         end=time.time()+wait
         while time.time()<end:
             x=s.seek(t,exact)
+            if not x and (w:=s.seek("Wait",True)) and s.seek("responding"): b=list(map(int,re.findall(r"-?\d+",w["bounds"]))); s.sh(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}"); print("   alerte Android fermee",s.nom,flush=True); end+=10; continue
             if x: return list(map(int,re.findall(r"-?\d+",x["bounds"])))
             time.sleep(.4)
         s.shot("INTROUVABLE"); print(s.textes()); raise AssertionError(f"{s.nom} : introuvable : {t}")
@@ -95,7 +96,8 @@ def prepare(z):
     for k in ("window_animation_scale","transition_animation_scale","animator_duration_scale"): z.sh(f"settings put global {k} 0")
     z.sh("settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed; settings put secure show_ime_with_hard_keyboard 0")
     d="app/build/outputs/apk/debug/"; print(z.nom,z.adb("install","-r",d+[f for f in os.listdir(d) if f.endswith(".apk")][0],t=240)); z.sh(f"pm grant {PKG} android.permission.RECORD_AUDIO; pm grant {PKG} android.permission.BLUETOOTH_CONNECT; pm grant {PKG} android.permission.POST_NOTIFICATIONS")
-    z.rotate(0); z.ecoute(); z.start()
+    z.rotate(0); z.ecoute()
+    z.start()
 
 def bloque(oui): print(B.sh(f"iptables -{'I' if oui else 'D'} OUTPUT -p tcp -d 10.0.2.2 --dport 5790 -j DROP").strip(),"blocage" if oui else "retabli",flush=True)
 def reseau():
@@ -162,7 +164,7 @@ def ancienne_sauvegarde():
     A.sh(f"am force-stop {PKG}"); d=f"/data/data/{PKG}/files"; print(A.sh(f"ls {d}/parties")); f=A.sh(f"ls {d}/parties/othello-*").split()[0]; A.sh(f"cp -p {f} {d}/partie_en_cours.json; rm {d}/parties/*"); A.start(); A.find("Othello en cours",wait=40); print(A.sh(f"ls {d} {d}/parties")); assert "partie_en_cours" not in A.sh(f"ls {d}")
     A.find("En ligne",wait=30); A.shot("ancienne-partie"); A.tap("Shirley"); A.find("Reprendre"); A.last=None; A.tap("Reprendre",exact=True); B.find("Mathieu t'invite"); B.tap("Jouer",exact=True); A.wait(lambda v:v["game"]=="othello",30); print("   reprise",A.last["scores"],A.last["move"])
 
-second(); serveur(True); time.sleep(15)
+second(); serveur(True); time.sleep(40)
 for z in (A,B): prepare(z)
 reseau()
 for nom,f in (("profil",profil),("connexion",connexion),("invitation",invitation),("coupure",coupure),("micro",micro),("serveur-coupe",serveur_coupe),("quitter",quitter),("sans-serveur",sans_serveur),("retour-serveur",retour_serveur),("robi",robi),("ancienne-sauvegarde",ancienne_sauvegarde)):
