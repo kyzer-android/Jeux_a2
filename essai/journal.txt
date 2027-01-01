@@ -41,3 +41,8 @@ Mathieu ["Pixel Launcher isn't responding", 'Close app', 'Wait']
 capture 3 ECHEC-profil Shirley
 Shirley ['Crée ton joueur', 'Ton prénom', 'Ton avatar', 'renard', 'hibou', 'chat', 'panda', 'lapin', 'ours', 'grenouille', 'koala', "C'est parti"]
 
+ECHECS : ['profil']
+Jeux à 2 : port 47310, notifications inactives, appel audio actif
+Mem:           15983        8948         283          50        7146        7034
+Swap:           3071           0        3071
+
