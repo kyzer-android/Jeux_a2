@@ -148,3 +148,10 @@ capture 26 ancienne-partie Mathieu
     Shirley chemin direct
    reprise [0, 0] 19
    ok 24 s
+ECHECS : 0
+Jeux à 2 : port 47310, notifications inactives, appel audio actif
+Jeux à 2 : port 47310, notifications inactives, appel audio actif
+Jeux à 2 : port 47310, notifications inactives, appel audio actif
+Mem:           15983        9268         191          51        6919        6714
+Swap:           3071           0        3071
+
