@@ -112,3 +112,23 @@ Mathieu ["Shirley n'a pas répondu à ta demande d'appel.", 'OK']
 capture 19 ECHEC-serveur-coupe Shirley
 Shirley ['noir', 'blanc', 'blanc', 'blanc', 'blanc', 'blanc', 'noir', 'noir', 'noir', 'noir', 'blanc', 'blanc', 'noir', 'noir', 'blanc', 'noir', 'blanc', 'noir', 'Temps restant : 11 secondes', '10', 'Mathieu', 'noir', '8', 'pions', 'joue les noirs', 'Toi', 'blanc', '8', 'pions', 'joue les blancs', 'Au tour de Mathieu', 'Tu as retourné 1 pion', 'Menu', "Parler avec l'autre joueur"]
 
+== quitter
+capture 20 INTROUVABLE Mathieu
+['blanc', 'noir', 'blanc', 'blanc', 'blanc', 'blanc', 'noir', 'noir', 'noir', 'noir', 'blanc', 'blanc', 'noir', 'noir', 'blanc', 'noir', 'noir', 'noir', 'noir', 'Temps restant : 17 secondes', '17', 'Shirley', 'blanc', '7', 'pions', 'joue les blancs', 'Toi', 'noir', '10', 'pions', 'joue les noirs', 'Au tour de Shirley', 'Temps écoulé. Tu as retourné 1 pion', 'Menu', "Parler avec l'autre joueur"]
+Traceback (most recent call last):
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 67, in etape
+    try: f(); print("   ok",round(time.time()-t),"s",flush=True)
+         ~^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 152, in quitter
+    A.sh("input keyevent 4"); A.find("gardée sur"); A.tap("Quitter",exact=True); A.find("Othello en cours"); sens("apres Quitter"); A.shot("accueil-en-cours"); B.find("a quitté la table"); B.shot("partie-fermee"); B.tap("Retour",exact=True); B.find("Avec qui tu joues"); sens("B",B)
+                              ~~~~~~^^^^^^^^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 40, in find
+    s.shot("INTROUVABLE"); print(s.textes()); raise AssertionError(f"{s.nom} : introuvable : {t}")
+                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Mathieu : introuvable : gardée sur
+capture 21 ECHEC-quitter Mathieu
+Mathieu ['blanc', 'noir', 'blanc', 'blanc', 'blanc', 'blanc', 'noir', 'noir', 'noir', 'noir', 'blanc', 'blanc', 'noir', 'noir', 'blanc', 'noir', 'noir', 'noir', 'noir', 'Temps restant : 0 secondes', '0', 'Shirley', 'blanc', '7', 'pions', 'joue les blancs', 'Toi', 'noir', '10', 'pions', 'joue les noirs', 'Au tour de Shirley', 'Temps écoulé. Tu as retourné 1 pion', 'Menu', "Parler avec l'autre joueur"]
+
+capture 22 ECHEC-quitter Shirley
+Shirley ['noir', 'blanc', 'blanc', 'blanc', 'blanc', 'blanc', 'blanc', 'blanc', 'noir', 'noir', 'noir', 'blanc', 'blanc', 'noir', 'noir', 'blanc', 'noir', 'noir', 'noir', 'noir', 'Temps restant : 47 secondes', '47', 'Mathieu', 'noir', '9', 'pions', 'joue les noirs', 'Toi', 'blanc', '9', 'pions', 'joue les blancs', 'Au tour de Mathieu', 'Temps écoulé. Tu as retourné 1 pion', 'Menu', "Parler avec l'autre joueur"]
+
