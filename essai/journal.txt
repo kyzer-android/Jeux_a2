@@ -104,3 +104,9 @@ capture 21 awale Mathieu
     Shirley chemin serveur
 capture 22 deux-parties Mathieu
    ok 45 s
+== robi
+   coup de Mathieu 43
+   coup de Mathieu 45
+capture 23 robi Mathieu
+capture 24 accueil-robi Mathieu
+   ok 41 s
