@@ -55,3 +55,15 @@ capture 10 invitation Shirley
 capture 11 partie Mathieu
 capture 12 partie Shirley
    ok 58 s
+== coupure
+ blocage
+    Shirley chemin serveur
+   bascule en 2.6 s
+   coup de Mathieu 17
+   coup de Shirley 12
+   coup de Mathieu 45
+ retabli
+    Shirley chemin direct
+   coup de Shirley 16
+   coup de Mathieu 4
+   ok 14 s
