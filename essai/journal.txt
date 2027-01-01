@@ -125,3 +125,16 @@ capture 30 invitation-reprise Shirley
     Shirley chemin serveur
 capture 31 depart-sans-table Shirley
    ok 51 s
+== nouvelle
+   meme partie f6d82899 rev 21 places ['a944', 'a256'] en cours
+capture 32 nouvelle-avertir Shirley
+capture 33 nouvelle-recue Mathieu
+   meme partie f6d82899 rev 21 places ['a944', 'a256'] en cours
+    Mathieu chemin direct
+   coup de Shirley 26
+   coup de Mathieu 34
+   meme partie 8aa61219 rev 3 places ['a256', 'a944'] en cours
+capture 34 quitter Shirley
+    Mathieu chemin serveur
+capture 35 partie-fermee Mathieu
+   ok 73 s
