@@ -66,3 +66,28 @@ capture 12 partie Shirley
    coup de Shirley 2
    coup de Mathieu 32
    ok 18 s
+== micro
+capture 13 micro-demande Shirley
+capture 14 micro-attente Mathieu
+capture 15 INTROUVABLE Shirley
+['noir', 'blanc', 'blanc', 'blanc', 'blanc', 'blanc', 'noir', 'noir', 'noir', 'noir', 'blanc', 'noir', 'noir', 'blanc', 'noir', 'blanc', 'Temps restant : 41 secondes', '41', 'Mathieu', 'noir', '7', 'pions', 'joue les noirs', 'Toi', 'blanc', '7', 'pions', 'joue les blancs', 'Au tour de Mathieu', 'Temps écoulé. Tu as retourné 2 pions', 'Menu', "Parler avec l'autre joueur"]
+Traceback (most recent call last):
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 67, in etape
+    try: f(); print("   ok",round(time.time()-t),"s",flush=True)
+         ~^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 145, in micro
+    A.tap("Parler avec l'autre joueur"); B.find("Mathieu veut te parler"); B.shot("micro-demande"); A.shot("micro-attente"); B.tap("Refuser",exact=True); A.find("ne veut pas parler"); A.tap("OK",exact=True)
+                                                                                                                             ~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 41, in tap
+    def tap(s,t,**k): b=s.find(t,**k); s.sh(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}"); time.sleep(.7)
+                        ~~~~~~^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 40, in find
+    s.shot("INTROUVABLE"); print(s.textes()); raise AssertionError(f"{s.nom} : introuvable : {t}")
+                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Shirley : introuvable : Refuser
+capture 16 ECHEC-micro Mathieu
+Mathieu ["Shirley n'a pas répondu à ta demande d'appel.", 'OK']
+
+capture 17 ECHEC-micro Shirley
+Shirley ['noir', 'blanc', 'blanc', 'blanc', 'blanc', 'blanc', 'noir', 'noir', 'noir', 'noir', 'blanc', 'noir', 'noir', 'blanc', 'noir', 'blanc', 'Temps restant : 10 secondes', '9', 'Mathieu', 'noir', '7', 'pions', 'joue les noirs', 'Toi', 'blanc', '7', 'pions', 'joue les blancs', 'Au tour de Mathieu', 'Temps écoulé. Tu as retourné 2 pions', 'Menu', "Parler avec l'autre joueur"]
+
