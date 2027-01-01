@@ -196,3 +196,34 @@ Mathieu ['Partie fermée', "Shirley a quitté la table. Tu pourras reprendre la 
 capture 31 ECHEC-robi Shirley
 Shirley ['Partie fermée', "Mathieu a quitté la table. S'il la reprend, il t'invitera à nouveau.", 'Retour']
 
+== ancienne-sauvegarde
+othello-5e6d4e7b-277a-3483-bef2-259aca45274d.json
+
+/data/data/com.kyzer.jeuxa2.debug/files:
+bot
+parties
+profileInstalled
+
+/data/data/com.kyzer.jeuxa2.debug/files/parties:
+othello-5e6d4e7b-277a-3483-bef2-259aca45274d.json
+
+capture 32 ancienne-partie Mathieu
+capture 33 INTROUVABLE Shirley
+['Partie fermée', "Mathieu a quitté la table. S'il la reprend, il t'invitera à nouveau.", 'Retour']
+Traceback (most recent call last):
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 67, in etape
+    try: f(); print("   ok",round(time.time()-t),"s",flush=True)
+         ~^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 168, in ancienne_sauvegarde
+    A.find("En ligne",wait=30); A.shot("ancienne-partie"); A.tap("Shirley"); A.find("Reprendre"); A.last=None; A.tap("Reprendre",exact=True); B.find("Mathieu t'invite"); B.tap("Jouer",exact=True); A.wait(lambda v:v["game"]=="othello",30); print("   reprise",A.last["scores"],A.last["move"])
+                                                                                                                                              ~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 40, in find
+    s.shot("INTROUVABLE"); print(s.textes()); raise AssertionError(f"{s.nom} : introuvable : {t}")
+                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Shirley : introuvable : Mathieu t'invite
+capture 34 ECHEC-ancienne-sauvegarde Mathieu
+Mathieu ['Shirley a refusé.', 'OK']
+
+capture 35 ECHEC-ancienne-sauvegarde Shirley
+Shirley ['Partie fermée', "Mathieu a quitté la table. S'il la reprend, il t'invitera à nouveau.", 'Retour']
+
