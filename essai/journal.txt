@@ -92,3 +92,23 @@ capture 20 quitter Shirley
     Mathieu chemin serveur
 capture 21 partie-fermee Mathieu
    ok 46 s
+== sans-serveur
+   meme partie f6d82899 rev 13 places ['a944', 'a256'] en cours
+   reprise sans serveur par Shirley
+capture 22 invitation-reprise Mathieu
+   coup de Mathieu 38
+   coup de Shirley 44
+capture 23 sans-serveur Shirley
+capture 24 quitter Shirley
+capture 25 partie-fermee Mathieu
+   meme partie f6d82899 rev 15 places ['a944', 'a256'] en cours
+   reprise sans serveur par Mathieu
+capture 26 invitation-reprise Shirley
+   coup de Mathieu 43
+   coup de Shirley 42
+capture 27 sans-serveur Mathieu
+capture 28 quitter Mathieu
+capture 29 partie-fermee Shirley
+   meme partie f6d82899 rev 17 places ['a944', 'a256'] en cours
+   meme partie f6d82899 rev 17 places ['a944', 'a256'] en cours
+   ok 103 s
