@@ -120,3 +120,9 @@ capture 20 reprendre Mathieu
    coup de Mathieu 34
 capture 21 partie-wifi-seul Mathieu
    ok 36 s
+== retour-serveur
+    Shirley chemin direct
+capture 22 awale Mathieu
+    Shirley chemin serveur
+capture 23 deux-parties Mathieu
+   ok 34 s
