@@ -1,6 +1,6 @@
 Stopping Daemon(s)
 1 Daemon stopped
-Mem:           15983        8232         345          50        7800        7750
+Mem:           15983        8589         217          50        7571        7393
 Loading local repository...                                                     
 [=========                              ] 25% Loading local repository...       
 Auto-selecting single ABI x86_64
@@ -20,138 +20,18 @@ Input method com.google.android.tts/com.google.android.apps.speech.tts.googletts
 
 b'restarting adbd as root\n'
 b'restarting adbd as root\n'
-adresses ['10.0.2.15', '10.0.2.16']
 5790
-47801
-47800
+5792
+5791
+5793
 
-adresse de B ['10.0.2.15', '10.0.2.17']
+ Mathieu 47800 -> 5791
+ Mathieu 47801 -> 5793
 
-
-
+ Shirley 47800 -> 5790
+ Shirley 47801 -> 5792
 
 == profil
    alerte Android fermee Mathieu
 capture 1 accueil-premier Mathieu
-   ok 68 s
-== connexion
-capture 2 reglages Mathieu
-capture 3 refus Mathieu
-capture 4 accueil Mathieu
-capture 5 accueil-paysage Mathieu
-   ok 58 s
-== invitation
-capture 6 jeux Mathieu
-capture 7 jeux-paysage Mathieu
-capture 8 jeux-regles Mathieu
-capture 9 jeux-othello Mathieu
-capture 10 invitation Shirley
-    Shirley chemin direct
-   coup de Shirley 19
-   coup de Mathieu 20
-   coup de Shirley 21
-   coup de Mathieu 18
-capture 11 partie Mathieu
-capture 12 partie Shirley
-   ok 62 s
-== coupure
- blocage
-    Shirley chemin serveur
-   bascule en 2.8 s
-   coup de Shirley 17
-   coup de Mathieu 12
-   coup de Shirley 45
- retabli
-    Shirley chemin direct
-   coup de Mathieu 16
-   coup de Shirley 4
-   ok 15 s
-== micro
-capture 13 micro-demande Shirley
-capture 14 micro-attente Mathieu
-   ok 12 s
-== serveur-coupe
-   coup de Mathieu 37
-   coup de Shirley 26
-   coup de Mathieu 53
-capture 15 micro-sans-serveur Mathieu
-   coup de Shirley 46
-   coup de Mathieu 22
-   coup de Shirley 61
-   coup de Mathieu 42
-capture 16 serveur-revenu Mathieu
-   ok 31 s
-== quitter
-    Shirley chemin serveur
-   sens apres Quitter 1
-0
-  mLastOrientationSource=WindowedMagnification:0:31@231624380
-  deepestLastOrientationSource=ActivityRecord{fc13627 u0 com.kyzer.jeuxa2.debug/com.kyzer.jeuxa2.MainActivity t8}
-  overrideConfig={1.0 310mcc260mnc [en_US] ldltr sw411dp w866dp h363dp 420dpi nrml long land finger qwerty/v/v -nav/h winConfig={ mBounds=Rect(0, 0 - 2400, 1080) mAppBounds=Rect(128, 0 - 2400, 1017) mMaxBounds=Rect(0, 0 - 2400, 1080) mDisplayRotation=ROTATION_90 mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_90} as.3 s.471 fontWeightAdjustment=0}
-      overrideConfig={0.0 ?mcc0mnc ?localeList ?layoutDir ?swdp ?wdp ?hdp ?density ?lsize ?long ?ldr ?wideColorGamut ?orien ?uimode ?night ?touch ?keyb/?/? ?nav/? winConfig={ mBounds=Rect(0, 0 - 0, 0) mAppBounds=null mMaxBounds=Rect(0, 0 - 0, 0) mDisplayRotation=undefined mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=undefined} ?fontWeightAdjustment}
-    mCurrentAppOrientation=SCREEN_ORIENTATION_UNSPECIFIED
-    mLastOrientation=-1
-    mRotation=1 mDeferredRotationPauseCount=0
-    mUserRotationMode=USER_ROTATION_LOCKED mUserRotation=ROTATION_90 mCameraRotationMode=0 mAllowAllRotations=false
-      requestedOrientation=SCREEN_ORIENTATION_UNSPECIFIED
-        requestedOrientation=SCREEN_ORIENTATION_NOSENSOR
-
-capture 17 accueil-en-cours Mathieu
-capture 18 partie-fermee Shirley
-   sens B 0
-1
-  mLastOrientationSource=WindowedMagnification:0:31@211206786
-  deepestLastOrientationSource=ActivityRecord{67595e1 u0 com.kyzer.jeuxa2.debug/com.kyzer.jeuxa2.MainActivity t8}
-  overrideConfig={1.0 310mcc260mnc [en_US] ldltr sw411dp w411dp h842dp 420dpi nrml long port finger qwerty/v/v -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 128 - 1080, 2337) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_0} as.3 s.262 fontWeightAdjustment=0}
-      overrideConfig={0.0 ?mcc0mnc ?localeList ?layoutDir ?swdp ?wdp ?hdp ?density ?lsize ?long ?ldr ?wideColorGamut ?orien ?uimode ?night ?touch ?keyb/?/? ?nav/? winConfig={ mBounds=Rect(0, 0 - 0, 0) mAppBounds=null mMaxBounds=Rect(0, 0 - 0, 0) mDisplayRotation=undefined mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=undefined} ?fontWeightAdjustment}
-    mCurrentAppOrientation=SCREEN_ORIENTATION_UNSPECIFIED
-    mLastOrientation=-1
-    mRotation=0 mDeferredRotationPauseCount=0
-    mUserRotationMode=USER_ROTATION_FREE mUserRotation=ROTATION_0 mCameraRotationMode=0 mAllowAllRotations=false
-      requestedOrientation=SCREEN_ORIENTATION_UNSPECIFIED
-        requestedOrientation=SCREEN_ORIENTATION_NOSENSOR
-
-   ok 17 s
-== sans-serveur
-capture 19 trouve-sur-wifi Mathieu
-capture 20 reprendre Mathieu
-   avant ([0, 0], 17) apres ([0, 0], 17)
-   coup de Shirley 10
-   coup de Mathieu 34
-capture 21 partie-wifi-seul Mathieu
-   ok 36 s
-== retour-serveur
-    Shirley chemin direct
-capture 22 awale Mathieu
-    Shirley chemin serveur
-capture 23 deux-parties Mathieu
-   ok 34 s
-== robi
-   coup de Mathieu 19
-   coup de Mathieu 21
-capture 24 robi Mathieu
-capture 25 accueil-robi Mathieu
-   ok 33 s
-== ancienne-sauvegarde
-awale-b1ad000b-27fc-3803-8315-bd0f1bdb0335.json
-othello-b1ad000b-27fc-3803-8315-bd0f1bdb0335.json
-
-/data/data/com.kyzer.jeuxa2.debug/files:
-bot
-parties
-profileInstalled
-
-/data/data/com.kyzer.jeuxa2.debug/files/parties:
-othello-b1ad000b-27fc-3803-8315-bd0f1bdb0335.json
-
-capture 26 ancienne-partie Mathieu
-    Shirley chemin direct
-   reprise [0, 0] 19
-   ok 24 s
-ECHECS : 0
-Jeux à 2 : port 47310, notifications inactives, appel audio actif
-Jeux à 2 : port 47310, notifications inactives, appel audio actif
-Jeux à 2 : port 47310, notifications inactives, appel audio actif
-Mem:           15983        9268         191          51        6919        6714
-Swap:           3071           0        3071
-
+   ok 54 s
