@@ -162,3 +162,11 @@ capture 39 partie-fermee Shirley
 capture 40 accueil-robi Mathieu
    meme partie vieille- rev 3 places ['a256', 'a944'] en cours
    ok 30 s
+ECHECS : 0
+Jeux à 2 : port 47310, notifications inactives, appel audio actif
+Jeux à 2 : port 47310, notifications inactives, appel audio actif
+Jeux à 2 : port 47310, notifications inactives, appel audio actif
+Jeux à 2 : port 47310, notifications inactives, appel audio actif
+Mem:           15983        9423         252          51        6703        6559
+Swap:           3071           0        3071
+
