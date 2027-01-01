@@ -73,3 +73,8 @@ capture 14 micro-attente Mathieu
 capture 15 micro-sans-serveur Mathieu
    coup de Mathieu 10
    ok 38 s
+== quitter
+    Shirley chemin serveur
+capture 16 accueil-en-cours Mathieu
+capture 17 partie-fermee Shirley
+   ok 24 s
