@@ -35,3 +35,9 @@ b'restarting adbd as root\n'
    alerte Android fermee Mathieu
 capture 1 accueil-premier Mathieu
    ok 54 s
+== connexion
+capture 2 reglages Mathieu
+capture 3 refus Mathieu
+capture 4 accueil Mathieu
+capture 5 accueil-paysage Mathieu
+   ok 55 s
