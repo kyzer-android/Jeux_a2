@@ -26,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -282,15 +283,27 @@ fun GamesScreen(vm: AppViewModel, peer: Peer) {
             repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
         }
     }
+    var replacing by rememberSaveable { mutableStateOf(false) }
     val actions = @Composable {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val on = o.presence.open
             if (game.id in o.ongoing) {
                 GameButton("Reprendre", Modifier.weight(1.25f), enabled = on, minHeight = 60.dp, fontSize = 20.sp) { vm.play(o, resume = true) }
-                GameButton("Nouvelle", Modifier.weight(1f), Tone.BLEU, enabled = on, minHeight = 60.dp, fontSize = 20.sp) { vm.play(o, resume = false) }
+                GameButton("Nouvelle", Modifier.weight(1f), Tone.BLEU, enabled = on, minHeight = 60.dp, fontSize = 20.sp) {
+                    // Contre quelqu'un, la partie est commune : on prévient avant de la remplacer.
+                    if (o.presence == Presence.BOT) vm.play(o, resume = false) else replacing = true
+                }
             } else GameButton(if (o.presence == Presence.BOT) "Jouer" else "Inviter", Modifier.weight(1f), enabled = on, minHeight = 60.dp, fontSize = 20.sp) { vm.play(o, resume = false) }
         }
     }
+
+    if (replacing) AlertDialog(
+        onDismissRequest = { replacing = false },
+        title = { Text("Nouvelle partie ?") },
+        text = { Text("Si ${o.peer.name} accepte, elle remplacera votre partie en cours de ${game.name}, pour vous deux.", style = MaterialTheme.typography.bodyLarge) },
+        confirmButton = { GameButton("Inviter") { replacing = false; vm.play(o, resume = false) } },
+        dismissButton = { TextButton({ replacing = false }) { Text("Annuler") } },
+    )
 
     Scenery(SolidColor(Nuit.copy(alpha = .55f))) { wide, height ->
         // « Jouer » reste toujours visible, le reste défile au-dessus.

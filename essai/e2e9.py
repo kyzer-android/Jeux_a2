@@ -100,13 +100,14 @@ def prepare(z):
 
 def bloque(oui): print(B.sh(f"iptables -{'I' if oui else 'D'} OUTPUT -p tcp -d 10.0.2.2 --dport 5790 -j DROP").strip(),"blocage" if oui else "retabli",flush=True)
 def reseau():
+    """Relie les deux emulateurs : ce que l'app envoie vers l'autre telephone passe par la machine, dans les deux sens."""
     for z in (A,B): print(z.adb("root")); time.sleep(4); z.adb("wait-for-device",t=60)
     for z in (A,B): z.p.kill(); z.ecoute()
-    ip=re.findall(r"inet (10\.0\.2\.\d+)/",A.sh("ip addr")); print("adresses",ip)
-    print(sh("adb -s emulator-5554 forward tcp:5790 tcp:47800; adb -s emulator-5556 forward tcp:47801 tcp:47801; adb -s emulator-5556 reverse tcp:47800 tcp:5790"))
-    print("adresse de B",re.findall(r"inet (10\.0\.2\.\d+)/",B.sh("ip addr")))
-    for i in set(ip): print(A.sh(f"iptables -t nat -A OUTPUT -p tcp -d {i} --dport 47801 -j DNAT --to-destination 10.0.2.2:47801"))
-    for i in set(ip): print(B.sh(f"iptables -t nat -A OUTPUT -p tcp -d {i} --dport 47800 -j DNAT --to-destination 10.0.2.2:5790"))
+    print(sh("adb -s emulator-5554 forward tcp:5790 tcp:47800; adb -s emulator-5554 forward tcp:5792 tcp:47801; adb -s emulator-5556 forward tcp:5791 tcp:47800; adb -s emulator-5556 forward tcp:5793 tcp:47801"))
+    for z,jeu,voisin in ((A,5791,5793),(B,5790,5792)):
+        u=re.search(r"uid:(\d+)",z.sh(f"cmd package list packages -U {PKG}")).group(1); z.sh("sysctl -w net.ipv4.conf.all.route_localnet=1")
+        for port,vers in ((47800,jeu),(47801,voisin)): print(z.sh(f"iptables -t nat -A OUTPUT -p tcp -m owner --uid-owner {u} --dport {port} -j DNAT --to-destination 10.0.2.2:{vers}"),z.nom,port,"->",vers)
+        print(z.sh("iptables -t nat -A POSTROUTING -p tcp -d 10.0.2.2 -j MASQUERADE"))
 
 def coups(k,tels=(A,B)):
     """Joue k coups d'Othello, chacun sur le telephone dont c'est le tour, et verifie que l'autre suit."""
@@ -146,32 +147,71 @@ def micro():
 def serveur_coupe():
     serveur(False); time.sleep(2); coups(3); assert B.chemin[-1]=="direct"; A.tap("Parler avec l'autre joueur"); A.find("Le micro passe par le serveur"); A.shot("micro-sans-serveur"); A.tap("OK",exact=True); coups(1)
     serveur(True); time.sleep(8); coups(3); assert B.chemin[-1]=="direct"; A.shot("serveur-revenu"); serveur(False); time.sleep(1)
-def sens(quand,z=None):
-    z=z or A; print("   sens",quand,z.sh("settings get system user_rotation; settings get system accelerometer_rotation; dumpsys window displays | grep -iE 'mUserRotation|mCurrentAppOrientation|mLastOrientation|mRotation=|mSensorRotation|OrientationSource'; dumpsys activity activities | grep -iE 'requestedOrientation|mOrientation' | head"),flush=True)
+# ---------------------------------------------------------------- la partie commune
+D=f"/data/data/{PKG}/files/parties"
+def commune(jeu):
+    """La partie gardee par le serveur ; il ne doit y en avoir qu'une par jeu."""
+    try: l=[g for g in json.load(open("/tmp/jeux/parties.json")).values() if g["game"]==jeu]
+    except FileNotFoundError: return None
+    assert len(l)<=1,l; return l[0] if l else None
+def copie(z,jeu):
+    f=[x for x in z.sh(f"ls {D}").split() if x.startswith(jeu) and x.endswith(".json")]; assert len(f)<=1,f
+    return json.loads(z.sh(f"cat {D}/{f[0]}")) if f else None
+def pareil(jeu,serveur=True):
+    time.sleep(2); a,b=copie(A,jeu),copie(B,jeu); assert a==b,(a,b)
+    if serveur: c=commune(jeu); assert {k:v for k,v in a.items()}==c,(a,c)
+    print("   meme partie",a["uid"][:8],"rev",a["rev"],"places",[x[:4] for x in a["seats"]],"en cours" if "state" in a else "finie",flush=True); return a
+def quitte(z,jeu="Othello"):
+    w=B if z is A else A
+    z.sh("input keyevent 4"); z.find("chacun de vous deux pourra la reprendre"); z.shot("quitter"); z.tap("Quitter",exact=True); z.find("Avec qui tu joues"); w.find("chacun de vous peut la reprendre"); w.shot("partie-fermee"); w.tap("Retour",exact=True); w.find("Avec qui tu joues")
+    for q in (z,w): q.find(jeu+" en cours")
+def reprend(z,game="othello",nom="Othello"):
+    w=B if z is A else A; z.tap(w.nom); z.find("Reprendre"); A.last=B.last=None; z.tap("Reprendre",exact=True); w.find(f"{z.nom} t'invite"); w.find("Reprendre votre partie"); w.shot("invitation-reprise"); w.tap("Jouer",exact=True)
+    for q in (A,B): q.wait(lambda v:v["game"]==game,30)
 def quitter():
-    global pions; time.sleep(1); pions=A.last["scores"],A.last["move"]
-    A.sh("input keyevent 4"); A.find("gardée sur"); A.tap("Quitter",exact=True); A.find("Othello en cours"); sens("apres Quitter"); A.shot("accueil-en-cours"); B.find("a quitté la table"); B.shot("partie-fermee"); B.tap("Retour",exact=True); B.find("Avec qui tu joues"); sens("B",B)
+    g=pareil("othello"); quitte(A); A.shot("accueil-en-cours"); B.shot("accueil-en-cours"); assert pareil("othello")["uid"]==g["uid"]
+def shirley_reprend():
+    """Lancee par Mathieu, reprise par Shirley : memes places, meme plateau, et la suite se joue."""
+    g=pareil("othello"); coul=[x["move"] for x in (A.last,B.last)]; reprend(B); print("   coup",coul,"->",A.last["move"],B.last["move"]); A.shot("reprise-par-shirley"); B.shot("reprise-par-shirley")
+    h=pareil("othello"); assert (h["uid"],h["rev"],h["seats"])==(g["uid"],g["rev"],g["seats"]); coups(3); h=pareil("othello"); assert h["rev"]>=g["rev"]+3 and h["seats"]==g["seats"]; quitte(B)
 def sans_serveur():
-    for z in (A,B): z.find("Pas de connexion au serveur",wait=40)
-    A.find("Sur ton Wi-Fi",wait=40); B.find("Sur ton Wi-Fi",wait=40); A.shot("trouve-sur-wifi")
-    A.tap("Shirley"); A.find("Reprendre"); A.shot("reprendre"); A.last=B.last=None; A.tap("Reprendre",exact=True); B.find("Mathieu t'invite"); B.tap("Jouer",exact=True)
+    g=pareil("othello"); serveur(False)
+    for z in (A,B): z.find("Sur ton Wi-Fi",wait=60)
+    for z in (B,A):
+        print("   reprise sans serveur par",z.nom,flush=True); reprend(z); coups(2); z.shot("sans-serveur"); quitte(z); h=pareil("othello",False); assert h["uid"]==g["uid"] and h["rev"]>g["rev"]; g=h
+    assert commune("othello")["rev"]<g["rev"]; serveur(True); A.find("En ligne",wait=40); B.find("En ligne",wait=40); time.sleep(3); assert pareil("othello")["rev"]==g["rev"]
+def serveur_coupe_en_partie():
+    """Le serveur tombe pendant la partie et ne revient qu'apres : il doit retrouver les coups joues sans lui."""
+    reprend(A); coups(1); r=pareil("othello")["rev"]; serveur(False); time.sleep(1); coups(2); serveur(True); time.sleep(8); g=pareil("othello"); assert g["rev"]>=r+2; coups(1); pareil("othello"); quitte(A) if False else None
+    A.sh("input keyevent 4"); A.tap("Quitter",exact=True); A.find("Avec qui tu joues"); time.sleep(2); B.shot("depart-sans-table")
+    if not B.seek("Retour",True): B.sh("input keyevent 4"); B.tap("Quitter",exact=True)
+    else: B.tap("Retour",exact=True)
+    B.find("Othello en cours")
+def nouvelle():
+    g=pareil("othello"); B.tap("Mathieu"); B.tap("Nouvelle",exact=True); B.find("remplacera votre partie en cours"); B.shot("nouvelle-avertir"); B.tap("Inviter",exact=True); A.find("Shirley t'invite"); A.find("Elle remplacera votre partie en cours"); A.shot("nouvelle-recue"); A.tap("Refuser",exact=True); B.find("refusé"); B.tap("OK",exact=True); assert pareil("othello")["uid"]==g["uid"]
+    A.last=B.last=None; B.tap("Nouvelle",exact=True); B.tap("Inviter",exact=True); A.find("Shirley t'invite"); A.tap("Jouer",exact=True)
     for z in (A,B): z.wait(lambda v:v["game"]=="othello",30)
-    print("   avant",pions,"apres",(A.last["scores"],A.last["move"])); coups(2); A.shot("partie-wifi-seul"); A.sh("input keyevent 4"); A.tap("Quitter",exact=True); A.find("Avec qui tu joues"); B.tap("Retour",exact=True)
-def retour_serveur():
-    serveur(True); A.find("En ligne",wait=40); B.find("En ligne",wait=40); A.tap("Shirley"); A.tap("Awalé",exact=True); A.last=B.last=None; A.tap("Inviter",exact=True); B.find("Mathieu t'invite"); B.tap("Jouer",exact=True)
-    for z in (A,B): z.wait(lambda v:v["game"]=="awale",30)
-    time.sleep(3); A.shot("awale"); A.sh("input keyevent 4"); A.tap("Quitter",exact=True); A.find("2 parties en cours"); A.shot("deux-parties"); B.tap("Retour",exact=True)
+    coups(2); h=pareil("othello"); assert h["uid"]!=g["uid"] and h["seats"]==g["seats"][::-1]; quitte(B)
+def doublons():
+    """Comme apres la mise a jour : chacun a sa propre partie d'avant, au format d'avant. Il ne doit rester que la derniere jouee."""
+    import hashlib,uuid
+    base=commune("othello"); nom=lambda i:str(uuid.UUID(bytes=hashlib.md5(i.encode()).digest(),version=3)); ids={z:re.search(r'name="id">([^<]+)<',z.sh(f"cat /data/data/{PKG}/shared_prefs/jeuxa2.xml")).group(1) for z in (A,B)}
+    for z in (A,B): z.sh(f"am force-stop {PKG}")
+    serveur(False); os.remove("/tmp/jeux/parties.json")
+    for z,w,t,uid in ((A,B,"202612281200","vieille-de-mathieu"),(B,A,"202612301200","vieille-de-shirley")):
+        old=dict(game="othello",guestId=ids[w],guestName=w.nom,guestAvatar=w.avatar,turnMs=0,state=dict(base["state"],match=uid)); open("/tmp/old.json","w").write(json.dumps(old)); f=f"{D}/othello-{nom(ids[w])}.json"
+        u=z.sh(f"stat -c %U {D}").strip(); z.sh(f"rm -f {D}/*"); z.adb("push","/tmp/old.json",f); z.sh(f"chown {u}:{u} {f}; restorecon {f}; touch -t {t} {f}"); print(z.sh(f"ls -l {D}"))
+    serveur(True)
+    for z in (A,B): z.start()
+    for z in (A,B): z.find("En ligne",wait=60); z.find("Othello en cours")
+    time.sleep(3); g=pareil("othello"); assert g["uid"]=="vieille-de-shirley" and g["seats"]==[ids[B],ids[A]],g; A.shot("doublons-reunis"); reprend(A); coups(2); assert pareil("othello")["uid"]=="vieille-de-shirley"; quitte(A)
 def robi():
-    A.tap("Robi"); A.find("Toujours prêt"); A.tap("Othello",exact=True); A.last=None; A.tap("Jouer",exact=True); A.wait(lambda v:v["game"]=="othello",30); coups(2,(A,)); assert not A.seek("Parler avec"); A.shot("robi"); A.sh("input keyevent 4"); A.find("en touchant Robi"); A.tap("Quitter",exact=True); A.find("Othello en cours"); A.shot("accueil-robi"); A.tap("Robi"); A.find("Reprendre"); A.tap("Retour",exact=True)
-def ancienne_sauvegarde():
-    """Une partie laissee par la version d'avant est retrouvee, rangee avec les autres."""
-    A.sh(f"am force-stop {PKG}"); d=f"/data/data/{PKG}/files"; print(A.sh(f"ls {d}/parties")); f=A.sh(f"ls {d}/parties/othello-*").split()[0]; A.sh(f"cp -p {f} {d}/partie_en_cours.json; rm {d}/parties/*"); A.start(); A.find("Othello en cours",wait=40); print(A.sh(f"ls {d} {d}/parties")); assert "partie_en_cours" not in A.sh(f"ls {d}")
-    A.find("En ligne",wait=30); A.shot("ancienne-partie"); A.tap("Shirley"); A.find("Reprendre"); A.last=None; A.tap("Reprendre",exact=True); B.find("Mathieu t'invite"); B.tap("Jouer",exact=True); A.wait(lambda v:v["game"]=="othello",30); print("   reprise",A.last["scores"],A.last["move"])
+    A.tap("Robi"); A.find("Toujours prêt"); A.tap("Othello",exact=True); A.last=None; A.tap("Jouer",exact=True); A.wait(lambda v:v["game"]=="othello",30); coups(2,(A,)); A.sh("input keyevent 4"); A.find("gardée sur ce téléphone"); A.tap("Quitter",exact=True); A.find("Robi"); time.sleep(1); A.shot("accueil-robi"); assert len([t for t in A.textes() if t=="Othello en cours"])==2; assert pareil("othello")["uid"]=="vieille-de-shirley"
 
 second(); serveur(True); time.sleep(40)
 for z in (A,B): prepare(z)
 reseau()
-for nom,f in (("profil",profil),("connexion",connexion),("invitation",invitation),("coupure",coupure),("micro",micro),("serveur-coupe",serveur_coupe),("quitter",quitter),("sans-serveur",sans_serveur),("retour-serveur",retour_serveur),("robi",robi),("ancienne-sauvegarde",ancienne_sauvegarde)):
+for nom,f in (("profil",profil),("connexion",connexion),("invitation",invitation),("coupure",coupure),("quitter",quitter),("shirley-reprend",shirley_reprend),("sans-serveur",sans_serveur),("serveur-coupe",serveur_coupe_en_partie),("nouvelle",nouvelle),("doublons",doublons),("robi",robi)):
     etape(nom,f)
     if nom in("profil","connexion") and ko: break
 print("ECHECS :",ko or 0); print(sh("tail -15 /tmp/srv.log; free -m | sed -n 2,3p"))

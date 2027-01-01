@@ -66,8 +66,11 @@ private fun Invitations(vm: AppViewModel) {
     val incoming by vm.incoming.collectAsState()
     val outgoing by vm.outgoing.collectAsState()
     val notice by vm.notice.collectAsState()
+    val opponents by vm.opponents.collectAsState()
 
     incoming?.let { i ->
+        val of = (if (i.game.name.first() in "AEIOUY") "d'" else "de ") + i.game.name.lowercase()
+        val replaces = !i.resume && opponents.any { it.peer.id == i.from.id && i.game.id in it.ongoing }
         AlertDialog(
             onDismissRequest = {},
             title = {
@@ -76,7 +79,16 @@ private fun Invitations(vm: AppViewModel) {
                     Text("${i.from.name} t'invite")
                 }
             },
-            text = { Text("Une partie ${if (i.game.name.first() in "AEIOUY") "d'" else "de "}${i.game.name.lowercase()}" + (if (i.target > 0) " en ${i.game.targetName(i.target)} ?" else " ?"), style = MaterialTheme.typography.bodyLarge) },
+            text = {
+                Text(
+                    when {
+                        i.resume -> "Reprendre votre partie $of ?"
+                        i.target > 0 -> "Une nouvelle partie $of en ${i.game.targetName(i.target)} ?"
+                        else -> "Une nouvelle partie $of ?"
+                    } + if (replaces) "\n\nElle remplacera votre partie en cours." else "",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            },
             confirmButton = { GameButton("Jouer") { vm.answer(true) } },
             dismissButton = { GameButton("Refuser", tone = Tone.BLEU) { vm.answer(false) } },
         )

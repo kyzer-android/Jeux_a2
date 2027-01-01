@@ -2,6 +2,14 @@
 
 La publication se lance à la main : onglet Actions, « Publier ».
 
+## Une seule partie en cours pour les deux joueurs
+
+- Une partie à deux est gardée par le serveur après chaque coup : une par jeu et par couple de joueurs, la même sur les deux téléphones
+- Chacun peut la reprendre, et retrouve sa place, ses cartes et son score, même si c'est l'autre qui l'avait lancée
+- L'invitation dit s'il s'agit de reprendre la partie ou d'en commencer une nouvelle, et prévient si une partie en cours est remplacée
+- Serveur injoignable : chaque téléphone a une copie pour reprendre en Wi-Fi. La version la plus avancée l'emporte au retour du serveur
+- Les parties contre Robi restent sur le téléphone
+
 ## Nouvel accueil, local et internet réunis
 
 - L'app s'ouvre sur les joueurs, avec Robi, le bot : on touche un joueur, puis un jeu

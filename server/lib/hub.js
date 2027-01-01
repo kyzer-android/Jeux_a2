@@ -1,11 +1,13 @@
 'use strict';
 
 const { randomUUID } = require('node:crypto');
+const { clean, newer } = require('./games');
 
 /**
  * Salle commune : qui est là, qui invite qui, et relais des messages d'une partie.
  *
- * Le serveur ne connaît pas les règles des jeux : c'est le téléphone de celui qui invite qui tient la partie.
+ * Le serveur ne connaît pas les règles des jeux : c'est le téléphone de celui qui invite qui tient la partie,
+ * et qui l'envoie ici après chaque coup pour que chacun des deux puisse la reprendre.
  * Une partie (« table ») relie deux joueurs ; chacun peut se déconnecter puis revenir avec le même identifiant.
  */
 const INVITE_MS = 90_000;
@@ -13,7 +15,7 @@ const TABLE_MS = 24 * 3600_000;
 
 const text = (value, max) => String(value ?? '').trim().slice(0, max);
 
-const createHub = ({ players, pusher = null, voice = null, inviteMs = INVITE_MS, log = console }) => {
+const createHub = ({ players, games, pusher = null, voice = null, inviteMs = INVITE_MS, log = console }) => {
   const online = new Map(); // id → socket
   const invites = new Map(); // id → { id, from, to, game, resume, timer }
   const tables = new Map(); // id → { id, host, guest, game, usedAt }
@@ -71,7 +73,7 @@ const createHub = ({ players, pusher = null, voice = null, inviteMs = INVITE_MS,
     if (invite.pushed) push(invite.to, { type: 'invite-end', invite: invite.id }, 60_000);
   };
 
-  const inviteMessage = (i) => ({ t: 'invite', invite: i.id, from: card(i.from), game: i.game, target: i.target });
+  const inviteMessage = (i) => ({ t: 'invite', invite: i.id, from: card(i.from), game: i.game, target: i.target, resume: i.resume });
 
   const handlers = {
     async invite(id, m) {
@@ -79,8 +81,11 @@ const createHub = ({ players, pusher = null, voice = null, inviteMs = INVITE_MS,
       const fail = (why) => send(id, { t: 'invite-failed', why });
       if (to === id || !players.data[to]) return fail('Ce joueur est introuvable.');
       if (tableOf(to)) return fail(`${card(to).name} est déjà en partie.`);
+      const game = text(m.game, 40);
+      const resume = m.resume === true;
+      if (resume && !games.find(game, id, to)?.state) return fail("Cette partie n'est plus en cours.");
       for (const old of [...invites.values()]) if (old.from === id) withdraw(old);
-      const invite = { id: randomUUID(), from: id, to, game: text(m.game, 40), target: Number.isInteger(m.target) ? m.target : 0 };
+      const invite = { id: randomUUID(), from: id, to, game, resume, target: Number.isInteger(m.target) ? m.target : 0 };
       invites.set(invite.id, invite);
       invite.timer = setTimeout(() => {
         withdraw(invite);
@@ -121,7 +126,7 @@ const createHub = ({ players, pusher = null, voice = null, inviteMs = INVITE_MS,
       }
       const table = { id: randomUUID(), host: i.from, guest: id, game: i.game, usedAt: Date.now(), active: new Set([i.from, id]) };
       tables.set(table.id, table);
-      send(i.from, { t: 'start', table: table.id, role: 'host', game: i.game, peer: card(id) });
+      send(i.from, { t: 'start', table: table.id, role: 'host', game: i.game, peer: card(id), saved: i.resume ? games.find(i.game, i.from, id) : undefined });
       send(id, { t: 'start', table: table.id, role: 'guest', game: i.game, peer: card(i.from) });
       broadcast();
     },
@@ -176,6 +181,27 @@ const createHub = ({ players, pusher = null, voice = null, inviteMs = INVITE_MS,
       broadcast();
     },
 
+    /** La partie après un coup, ou jouée pendant que le serveur était injoignable. */
+    save(id, m) {
+      const g = clean(m.g);
+      if (!g || !g.seats.includes(id)) return;
+      const other = g.seats.find((p) => p !== id);
+      if (games.keep(g)) {
+        // À la même table, l'autre la reçoit déjà de celui qui tient la partie.
+        const table = tableOf(id);
+        if (!table || !table.active.has(other)) send(other, { t: 'save', g });
+        return;
+      }
+      const known = games.find(g.game, id, other);
+      if (newer(known, g)) send(id, { t: 'save', g: known });
+    },
+
+    /** Un téléphone demande la partie dont il n'a pas la dernière version. */
+    load(id, m) {
+      const g = games.find(text(m.game, 40), id, text(m.with, 64));
+      if (g) send(id, { t: 'save', g });
+    },
+
     fcm(id, m) {
       players.data[id].fcm = text(m.token, 4096);
       players.save();
@@ -198,6 +224,7 @@ const createHub = ({ players, pusher = null, voice = null, inviteMs = INVITE_MS,
       players.data[id] = { ...players.data[id], name, avatar: text(hello.avatar, 20), seenAt: Date.now() };
       players.save();
       send(id, { t: 'welcome', push: Boolean(pusher), voice: Boolean(voice) });
+      send(id, { t: 'games', list: games.index(id) });
       broadcast();
       // Invitations reçues pendant que l'app était fermée (ouverture depuis la notification).
       for (const i of invites.values()) if (i.to === id) send(id, inviteMessage(i));

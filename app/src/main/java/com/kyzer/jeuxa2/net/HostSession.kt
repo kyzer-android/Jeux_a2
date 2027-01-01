@@ -2,8 +2,10 @@ package com.kyzer.jeuxa2.net
 
 import com.kyzer.jeuxa2.core.GameDef
 import com.kyzer.jeuxa2.core.Opening
+import com.kyzer.jeuxa2.core.Saves
 import com.kyzer.jeuxa2.core.TurnClock
 import com.kyzer.jeuxa2.core.TwoPlayerGame
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.ServerSocket
@@ -15,11 +17,13 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Côté hôte : détient la partie, valide les coups et diffuse à chacun sa vue.
+ * L'hôte est celui qui invite. Dans une partie reprise, il garde la place qu'il y avait, même si l'autre l'avait lancée.
  * Tout l'état est manipulé sur un seul thread ([exec]), donc sans verrou.
  */
 class HostSession(
     private val def: GameDef,
     private val me: Identity,
+    /** Partie à reprendre (voir [Saves]), ou null pour une nouvelle. */
     saved: JSONObject?,
     /** Temps par tour, 0 = sans limite. Une partie reprise garde son réglage. */
     turnMs: Long = 0,
@@ -31,9 +35,11 @@ class HostSession(
     invited: Peer? = null,
     /** Mon adresse sur le réseau local, proposée à un invité arrivé par le serveur ; null si je n'y suis pas. */
     private val address: () -> String? = { null },
+    /** Date de la partie que celle-ci remplace : la nouvelle doit être plus récente, même si une horloge retarde. */
+    after: Long = 0,
     private val onState: (SessionState) -> Unit,
-    /** Appelé à chaque changement ; null quand il n'y a plus rien à reprendre. */
-    private val onSave: (JSONObject?) -> Unit,
+    /** Appelé à chaque coup, avec la partie à garder (voir [Saves]). */
+    private val onSave: (JSONObject) -> Unit,
 ) : Session {
 
     private val exec = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "jeux-hote").apply { isDaemon = true } }
@@ -45,11 +51,25 @@ class HostSession(
         }
     }
 
-    // Rempli dès l'arrivée de l'invité, ou d'emblée pour une partie reprise.
-    private var game: TwoPlayerGame? = saved?.let { def.restore(it.getJSONObject("state")) }
-    private var guestId: String? = saved?.getString("guestId") ?: invited?.id
-    private var guestName: String = saved?.getString("guestName") ?: invited?.name ?: ""
-    private var guestAvatar: String = saved?.optString("guestAvatar") ?: invited?.avatar ?: ""
+    // Une partie illisible, d'une ancienne version par exemple, laisse la place à une nouvelle.
+    private val resumed = saved?.takeIf { Saves.seatOf(it, me.id) >= 0 }
+        ?.let { s -> runCatching { def.restore(s.getJSONObject("state")) }.getOrNull()?.let { s to it } }
+
+    /** Rempli dès l'arrivée de l'invité, ou d'emblée pour une partie reprise. */
+    private var game: TwoPlayerGame? = resumed?.second
+
+    /** Ma place dans la partie, et celle de l'invité. */
+    private val mySeat = resumed?.let { Saves.seatOf(it.first, me.id) } ?: 0
+    private val guestSeat = 1 - mySeat
+    private var guestId: String? = resumed?.let { Saves.otherOf(it.first, me.id) } ?: invited?.id
+    private var guestName: String = invited?.name ?: ""
+    private var guestAvatar: String = invited?.avatar ?: ""
+
+    /** Dernière partie gardée, et son contenu, pour ne la renvoyer que si elle a changé. */
+    private var kept: JSONObject? = resumed?.first
+    private var keptState: String? = resumed?.second?.save()?.toString()
+    private var rev = resumed?.first?.optLong("rev") ?: 0
+    private var playedAt = maxOf(after, resumed?.first?.optLong("at") ?: 0)
     @Volatile private var guest: Link? = null
 
     /** Vrai quand l'invité est relié sans passer par le serveur. */
@@ -63,9 +83,9 @@ class HostSession(
     private var count = 0
     private val opening = Opening()
 
-    /** Qui a ouvert le menu de la table : moi, puis l'invité. */
+    /** Qui a ouvert le menu de la table, par place. */
     private val menu = booleanArrayOf(false, false)
-    private val turnMs = saved?.optLong("turnMs") ?: turnMs
+    private val turnMs = resumed?.first?.optLong("turnMs") ?: turnMs
     private val clock = TurnClock(exec, this.turnMs) {
         // L'autre ne répond déjà plus : ce n'est pas lui qui est lent, c'est la liaison. On ne joue pas à sa place.
         if (guest != null && silence() > Protocol.QUIET_MS / 2) quiet = true else game?.playForTimeout()
@@ -107,7 +127,7 @@ class HostSession(
             val old = guest
             guest = null
             detour = null
-            menu[1] = false
+            menu[guestSeat] = false
             old?.close()
             publish()
         } else {
@@ -148,10 +168,10 @@ class HostSession(
         }
     }
 
-    override fun act(action: JSONObject) = run { play(0, action) }
+    override fun act(action: JSONObject) = run { play(mySeat, action) }
 
     override fun setMenu(open: Boolean) = run {
-        menu[0] = open
+        menu[mySeat] = open
         publish()
     }
 
@@ -198,7 +218,7 @@ class HostSession(
         val other = detour
         detour = null
         guest = other
-        if (other == null) menu[1] = false else {
+        if (other == null) menu[guestSeat] = false else {
             // Le Wi-Fi a lâché : on continue par le serveur, et on le dit à l'invité, qui ne le sait peut-être pas encore.
             heardAt = System.nanoTime()
             other.send(JSONObject().put("t", "again"))
@@ -223,7 +243,7 @@ class HostSession(
         quiet = false
         // Il a perdu le fil sans que la liaison soit coupée : on lui renvoie l'état.
         if (m.optString("t") == "hello") {
-            menu[1] = m.optBoolean("menu")
+            menu[guestSeat] = m.optBoolean("menu")
             publish()
             propose(c)
         } else if (!obey(m) && back) publish()
@@ -232,9 +252,9 @@ class HostSession(
     /** Un coup de l'invité, ou son menu. Faux si [m] est autre chose. */
     private fun obey(m: JSONObject): Boolean {
         when (m.optString("t")) {
-            "act" -> m.optJSONObject("a")?.let { play(1, it) }
+            "act" -> m.optJSONObject("a")?.let { play(guestSeat, it) }
             "menu" -> {
-                menu[1] = m.optBoolean("open")
+                menu[guestSeat] = m.optBoolean("open")
                 publish()
             }
             else -> return false
@@ -269,12 +289,15 @@ class HostSession(
         old?.close()
         heardAt = System.nanoTime()
         quiet = false
-        menu[1] = m.optBoolean("menu")
+        menu[guestSeat] = m.optBoolean("menu")
         guestId = id
         guestName = m.optString("name").take(20).ifBlank { "Invité" }
         guestAvatar = m.optString("avatar").take(20)
         if (game == null) game = def.create(target)
+        val before = kept
         publish()
+        // Il a toujours la même copie que moi, même s'il arrive sans qu'aucun coup n'ait été joué depuis.
+        if (kept === before) before?.let { c.send(JSONObject().put("t", "keep").put("g", it)) }
         propose(c)
     }
 
@@ -294,7 +317,7 @@ class HostSession(
         // Le chrono s'arrête tant que l'autre joueur est déconnecté ou muet, et le temps du silence est rendu.
         val linked = guest != null && !quiet
         val wasRunning = clock.snapshot()?.running == true
-        val mine = g.viewFor(0)
+        val mine = g.viewFor(mySeat)
         opening.begins(mine.optString("match"), g.turnKey)
         // Celui dont c'est le tour lit le menu : son chrono l'attend. Le menu de l'autre ne change rien.
         val reading = g.awaited.filter { menu[it] }
@@ -304,15 +327,26 @@ class HostSession(
         fun reads(player: Int) = time != null && player in reading
         guest?.send(
             JSONObject().put("t", "state").put("s", series).put("n", ++count).put("game", def.id).put("host", me.name).put("avatar", me.avatar)
-                .put("view", g.viewFor(1))
+                .put("view", g.viewFor(guestSeat))
                 .apply { time?.let { put("left", it.leftMs).put("total", it.totalMs).put("running", it.running) } }
-                .put("menu", reads(0))
+                .put("menu", reads(mySeat))
         )
-        onSave(
-            if (g.finished) null
-            else JSONObject().put("game", def.id).put("guestId", guestId).put("guestName", guestName)
-                .put("guestAvatar", guestAvatar).put("turnMs", turnMs).put("state", g.save())
-        )
-        onState(SessionState.Playing(def.id, guestName, guestAvatar, linked, mine, time, opponentInMenu = reads(1)))
+        keep(g, mine.optString("match"))
+        onState(SessionState.Playing(def.id, guestName, guestAvatar, linked, mine, time, opponentInMenu = reads(guestSeat)))
+    }
+
+    /** Garde la partie après un changement, et en donne une copie à l'invité : chacun pourra la reprendre. */
+    private fun keep(g: TwoPlayerGame, match: String) {
+        val state = if (g.finished) null else g.save()
+        if (kept != null && state?.toString() == keptState) return
+        keptState = state?.toString()
+        playedAt = maxOf(System.currentTimeMillis(), playedAt + 1)
+        val seats = if (mySeat == 0) listOf(me.id, guestId) else listOf(guestId, me.id)
+        val record = JSONObject().put("uid", match).put("game", def.id).put("seats", JSONArray(seats))
+            .put("rev", ++rev).put("at", playedAt).put("turnMs", turnMs)
+        state?.let { record.put("state", it) }
+        kept = record
+        onSave(record)
+        guest?.send(JSONObject().put("t", "keep").put("g", record))
     }
 }

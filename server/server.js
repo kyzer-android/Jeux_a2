@@ -5,6 +5,7 @@ const http = require('node:http');
 const path = require('node:path');
 const { createHash, timingSafeEqual } = require('node:crypto');
 const { WebSocketServer } = require('ws');
+const { createGames } = require('./lib/games');
 const { createHub } = require('./lib/hub');
 const { createPusher } = require('./lib/push');
 const { createStore } = require('./lib/store');
@@ -24,7 +25,7 @@ const PAGES = {
 };
 
 const createServer = ({ password, dataDir, appDir = path.join(__dirname, 'app'), pusher = null, voice = null, inviteMs, log = console }) => {
-  const hub = createHub({ players: createStore(dataDir, 'joueurs.json'), pusher, voice, inviteMs, log });
+  const hub = createHub({ players: createStore(dataDir, 'joueurs.json'), games: createGames(createStore(dataDir, 'parties.json')), pusher, voice, inviteMs, log });
   const failures = new Map(); // adresse → { count, since }
 
   /** Version de l'app embarquée dans l'image par le workflow « Publier ». */
@@ -74,7 +75,7 @@ const createServer = ({ password, dataDir, appDir = path.join(__dirname, 'app'),
     return json(response, 404, { error: 'Introuvable' });
   });
 
-  const sockets = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024 });
+  const sockets = new WebSocketServer({ server, path: '/ws', maxPayload: 256 * 1024 });
 
   sockets.on('connection', (socket, request) => {
     // Derrière Nginx Proxy Manager, la vraie adresse est dans x-real-ip.

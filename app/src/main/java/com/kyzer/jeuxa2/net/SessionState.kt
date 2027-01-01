@@ -30,6 +30,13 @@ sealed interface SessionState {
     data class Ended(val reason: String) : SessionState
 }
 
+/** Ce qu'on dit à celui qui reste quand l'autre s'en va. */
+fun leftMessage(playing: SessionState.Playing?): String {
+    val name = playing?.opponent?.ifBlank { null } ?: "L'autre joueur"
+    return if (playing == null || playing.view.optString("phase") == "MATCH_OVER") "$name a quitté la table."
+    else "$name a quitté la table. La partie est gardée : chacun de vous peut la reprendre depuis l'accueil."
+}
+
 /** Une partie ouverte, côté hôte ou côté invité. L'interface ne voit que ça. */
 interface Session {
     fun act(action: JSONObject)

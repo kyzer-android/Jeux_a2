@@ -25,7 +25,7 @@ data class Finished(
 class Storage(context: Context) {
     private val prefs = context.getSharedPreferences("jeuxa2", Context.MODE_PRIVATE)
 
-    /** Parties à deux : un fichier par joueur et par jeu. L'identifiant vient d'un autre téléphone : il n'est pas mis tel quel dans un nom. */
+    /** Copies des parties à deux : un fichier par joueur et par jeu. L'identifiant vient d'un autre téléphone : il n'est pas mis tel quel dans un nom. */
     private val duoDir = File(context.filesDir, "parties").apply { mkdirs() }
     private fun duoFile(gameId: String, playerId: String) =
         AtomicFile(File(duoDir, "$gameId-${UUID.nameUUIDFromBytes(playerId.toByteArray())}.json"))
@@ -90,17 +90,32 @@ class Storage(context: Context) {
         val old = AtomicFile(File(context.filesDir, "partie_en_cours.json"))
         read(old)?.let { j -> j.optString("guestId").takeIf { it.isNotEmpty() }?.let { write(duoFile(j.optString("game"), it), j) } }
         old.delete()
+        // Puis chaque téléphone n'avait que les parties qu'il avait lancées : on les met à la forme commune.
+        for (file in recent(duoDir)) {
+            val g = read(AtomicFile(file)) ?: continue
+            if (g.has("seats")) continue
+            val at = file.lastModified()
+            write(AtomicFile(file), Saves.fromOld(g, playerId, at))
+        }
     }
 
+    /** La partie avec ce joueur, terminée ou non (voir [Saves]). */
     @Synchronized
-    fun savedGame(gameId: String, playerId: String): JSONObject? = read(duoFile(gameId, playerId))
+    fun duo(gameId: String, other: String): JSONObject? = read(duoFile(gameId, other))
 
+    /** Garde cette partie si elle est plus avancée que celle qu'on a. */
     @Synchronized
-    fun saveGame(gameId: String, playerId: String, state: JSONObject?) = write(duoFile(gameId, playerId), state)
+    fun keepDuo(g: JSONObject): Boolean {
+        val other = Saves.otherOf(g, playerId) ?: return false
+        val file = duoFile(g.optString("game"), other)
+        if (!Saves.newer(g, read(file))) return false
+        write(file, g)
+        return true
+    }
 
-    /** Toutes les parties à deux à reprendre, la dernière jouée d'abord. */
+    /** Toutes les parties à deux, terminées comprises, la dernière jouée d'abord. */
     @Synchronized
-    fun savedGames(): List<JSONObject> = recent(duoDir).mapNotNull { read(AtomicFile(it)) }
+    fun duos(): List<JSONObject> = recent(duoDir).mapNotNull { read(AtomicFile(it)) }.sortedByDescending { it.optLong("at") }
 
     @Synchronized
     fun savedSolo(gameId: String): JSONObject? = read(soloFile(gameId))
