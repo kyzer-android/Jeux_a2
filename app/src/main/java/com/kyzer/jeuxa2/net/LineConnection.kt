@@ -27,6 +27,15 @@ object Protocol {
 
     /** Sans signe de l'autre pendant ce délai, le chrono s'arrête, bien avant que le réseau ne déclare la coupure. */
     const val QUIET_MS = 4_000L
+
+    /** En direct sur le Wi-Fi, on repasse par le serveur un peu avant : la coupure ne se voit alors chez personne. */
+    const val DIRECT_QUIET_MS = 2_500L
+
+    /** Temps laissé à l'hôte pour répondre sur le Wi-Fi. */
+    const val DIRECT_CONNECT_MS = 2_000
+
+    /** Après une coupure du Wi-Fi, on attend un peu avant d'y retourner. */
+    const val DIRECT_RETRY_MS = 10_000L
 }
 
 /** Un canal vers l'autre joueur : TCP sur le Wi-Fi, ou relais par le serveur. */

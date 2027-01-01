@@ -2,10 +2,18 @@
 
 La publication se lance à la main : onglet Actions, « Publier ».
 
+## Nouvel accueil, local et internet réunis
+
+- L'app s'ouvre sur les joueurs, avec Robi, le bot : on touche un joueur, puis un jeu
+- Plus de choix entre local et en ligne : l'invitation passe par le serveur, puis la partie passe en direct si les deux téléphones sont sur le même réseau. Si ce réseau lâche, elle continue par le serveur, sans coupure visible
+- Micro dans toutes les parties à deux ; il est gris si le serveur est injoignable
+- Serveur injoignable : l'app cherche toute seule les joueurs du Wi-Fi
+- Une partie à deux gardée par joueur et par jeu, au lieu d'une seule
+
 ## Reprendre une partie contre le bot
 
 - La partie est enregistrée à chaque coup, une par jeu : on peut quitter, fermer l'app et la reprendre plus tard
-- « Reprendre » ou « Nouvelle » dans « Contre le bot »
+- « Reprendre » ou « Nouvelle » en touchant le bot
 
 ## Batterie et backgammon
 

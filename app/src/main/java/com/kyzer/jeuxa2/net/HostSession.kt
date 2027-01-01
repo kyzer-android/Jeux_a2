@@ -7,6 +7,7 @@ import com.kyzer.jeuxa2.core.TwoPlayerGame
 import org.json.JSONObject
 import java.io.IOException
 import java.net.ServerSocket
+import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledFuture
@@ -24,10 +25,12 @@ class HostSession(
     turnMs: Long = 0,
     /** Points à atteindre ; idem, une partie reprise garde le sien. */
     private val target: Int = def.defaultTarget,
-    /** Null pour une partie en ligne : les messages arrivent alors par [receive]. */
+    /** Où l'invité peut venir directement ; null pour ne parler que par [receive]. */
     port: Int? = Protocol.GAME_PORT,
     /** Joueur invité ; s'il est connu, personne d'autre ne peut prendre sa place. */
     invited: Peer? = null,
+    /** Mon adresse sur le réseau local, proposée à un invité arrivé par le serveur ; null si je n'y suis pas. */
+    private val address: () -> String? = { null },
     private val onState: (SessionState) -> Unit,
     /** Appelé à chaque changement ; null quand il n'y a plus rien à reprendre. */
     private val onSave: (JSONObject?) -> Unit,
@@ -47,7 +50,17 @@ class HostSession(
     private var guestId: String? = saved?.getString("guestId") ?: invited?.id
     private var guestName: String = saved?.getString("guestName") ?: invited?.name ?: ""
     private var guestAvatar: String = saved?.optString("guestAvatar") ?: invited?.avatar ?: ""
-    private var guest: Link? = null
+    @Volatile private var guest: Link? = null
+
+    /** Vrai quand l'invité est relié sans passer par le serveur. */
+    val isDirect get() = guest is LineConnection
+
+    /** Le passage par le serveur, quand l'invité a trouvé plus court par le Wi-Fi : il peut y revenir à tout moment. */
+    private var detour: Link? = null
+
+    /** Numérote les états : en changeant de chemin, l'invité peut les recevoir dans le désordre. */
+    private val series = UUID.randomUUID().toString().take(8)
+    private var count = 0
     private val opening = Opening()
 
     /** Qui a ouvert le menu de la table : moi, puis l'invité. */
@@ -93,6 +106,7 @@ class HostSession(
             closeServer()
             val old = guest
             guest = null
+            detour = null
             menu[1] = false
             old?.close()
             publish()
@@ -126,6 +140,8 @@ class HostSession(
     private fun beat() {
         val link = guest ?: return
         link.send(JSONObject().put("t", "beat"))
+        // Le Wi-Fi ne transmet plus que dans un sens, ou plus rien : on repasse par le serveur sans attendre l'invité.
+        if (link is LineConnection && detour != null && silence() > Protocol.DIRECT_QUIET_MS) return link.close()
         if (!quiet && silence() > Protocol.QUIET_MS) {
             quiet = true
             publish()
@@ -177,36 +193,60 @@ class HostSession(
 
     /** Le canal [c] est coupé. */
     fun lost(c: Link) = run {
-        if (c === guest) {
-            guest = null
-            menu[1] = false
-            publish()
+        if (c === detour) detour = null
+        if (c !== guest) return@run
+        val other = detour
+        detour = null
+        guest = other
+        if (other == null) menu[1] = false else {
+            // Le Wi-Fi a lâché : on continue par le serveur, et on le dit à l'invité, qui ne le sait peut-être pas encore.
+            heardAt = System.nanoTime()
+            other.send(JSONObject().put("t", "again"))
         }
+        publish()
     }
 
     private fun handle(c: Link, m: JSONObject) {
         // Arrivé juste avant la mise en veille : il reviendra.
         if (asleep) return c.close()
         if (c !== guest) {
-            if (m.optString("t") == "hello") welcome(c, m) else c.close()
+            when {
+                m.optString("t") == "hello" -> welcome(c, m)
+                // Parti par le serveur juste avant le passage au Wi-Fi : ça compte quand même.
+                c === detour -> obey(m)
+                else -> c.close()
+            }
             return
         }
         heardAt = System.nanoTime()
         val back = quiet
         quiet = false
+        // Il a perdu le fil sans que la liaison soit coupée : on lui renvoie l'état.
+        if (m.optString("t") == "hello") {
+            menu[1] = m.optBoolean("menu")
+            publish()
+            propose(c)
+        } else if (!obey(m) && back) publish()
+    }
+
+    /** Un coup de l'invité, ou son menu. Faux si [m] est autre chose. */
+    private fun obey(m: JSONObject): Boolean {
         when (m.optString("t")) {
             "act" -> m.optJSONObject("a")?.let { play(1, it) }
-            // Il a perdu le fil sans que la liaison soit coupée : on lui renvoie l'état.
-            "hello" -> {
-                menu[1] = m.optBoolean("menu")
-                publish()
-            }
             "menu" -> {
                 menu[1] = m.optBoolean("open")
                 publish()
             }
-            else -> if (back) publish()
+            else -> return false
         }
+        return true
+    }
+
+    /** Dit à l'invité arrivé par le serveur où me trouver sur le réseau local : s'il y est aussi, il viendra en direct. */
+    private fun propose(c: Link) {
+        if (c is LineConnection || server?.isClosed != false) return
+        val ip = address() ?: return
+        c.send(JSONObject().put("t", "lan").put("ip", ip).put("port", port).put("s", series))
     }
 
     private fun welcome(c: Link, m: JSONObject) {
@@ -225,6 +265,7 @@ class HostSession(
         // Même joueur qui revient : sa nouvelle connexion remplace l'ancienne.
         val old = guest
         guest = c
+        if (c !is LineConnection) detour = null else if (old != null && old !is LineConnection) detour = old
         old?.close()
         heardAt = System.nanoTime()
         quiet = false
@@ -234,6 +275,7 @@ class HostSession(
         guestAvatar = m.optString("avatar").take(20)
         if (game == null) game = def.create(target)
         publish()
+        propose(c)
     }
 
     private fun play(player: Int, action: JSONObject) {
@@ -261,7 +303,7 @@ class HostSession(
         val time = clock.snapshot()
         fun reads(player: Int) = time != null && player in reading
         guest?.send(
-            JSONObject().put("t", "state").put("game", def.id).put("host", me.name).put("avatar", me.avatar)
+            JSONObject().put("t", "state").put("s", series).put("n", ++count).put("game", def.id).put("host", me.name).put("avatar", me.avatar)
                 .put("view", g.viewFor(1))
                 .apply { time?.let { put("left", it.leftMs).put("total", it.totalMs).put("running", it.running) } }
                 .put("menu", reads(0))

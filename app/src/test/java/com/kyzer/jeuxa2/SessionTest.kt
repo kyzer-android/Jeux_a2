@@ -391,7 +391,7 @@ class SessionTest {
         }
         var up = true
         lateinit var guest: RelayGuestSession
-        val host = HostSession(GinRamiDef, hostId, null, 60_000, 150, null, Peer("G", "Bob", ""), { h = it }, { })
+        val host = HostSession(GinRamiDef, hostId, null, 60_000, 150, null, Peer("G", "Bob", ""), onState = { h = it }, onSave = { })
         var toGuest = Pipe { if (up) guest.receive(it) }
         guest = RelayGuestSession(guestId, Pipe { if (up) host.receive(toGuest, it) }) { g = it }
         guest.peerOnline(true)

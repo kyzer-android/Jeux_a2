@@ -12,17 +12,6 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-sealed interface OnlineState {
-    data object Off : OnlineState
-    data object Connecting : OnlineState
-
-    /** [push] : le serveur sait alerter un téléphone dont l'app est fermée. */
-    data class Connected(val push: Boolean, /** Le serveur sait relier un appel audio. */ val voice: Boolean) : OnlineState
-    data class Refused(val why: String) : OnlineState
-}
-
-data class OnlinePlayer(val peer: Peer, val online: Boolean, val playing: Boolean, val reachable: Boolean)
-
 /**
  * Connexion au serveur, tenue tant qu'on la veut et rétablie toute seule.
  * Tous les événements arrivent sur le thread principal.
@@ -37,7 +26,9 @@ class OnlineClient(private val events: Events) {
 
         /** L'autre joueur, ou ma propre connexion, disparaît ou revient. */
         fun onPeer(table: String, online: Boolean)
-        fun onTableEnd()
+
+        /** La table est fermée. [lost] : le serveur l'a oubliée, par exemple parce qu'il a redémarré. */
+        fun onTableEnd(lost: Boolean)
 
         /** Accès à la salle audio, ou [why] s'il est refusé. */
         fun onVoice(url: String, token: String, why: String)
@@ -151,7 +142,7 @@ class OnlineClient(private val events: Events) {
             "voice" -> if (m.optString("table") == table) events.onVoice(m.optString("url"), m.optString("token"), m.optString("why"))
             "table-end" -> {
                 table = null
-                events.onTableEnd()
+                events.onTableEnd(m.optBoolean("lost"))
             }
         }
     }

@@ -52,10 +52,9 @@ private fun Screens(vm: AppViewModel, update: UpdateState, screen: Screen) {
     when (screen) {
         is Screen.Profile -> ProfileScreen(vm, screen.first)
         Screen.Home -> HomeScreen(vm)
-        Screen.Local -> LocalScreen(vm)
-        Screen.Online -> OnlineScreen(vm)
-        Screen.OnlineSetup -> OnlineSetupScreen(vm)
-        Screen.Solo -> SoloScreen(vm)
+        is Screen.Games -> GamesScreen(vm, screen.peer)
+        Screen.History -> HistoryScreen(vm)
+        Screen.Settings -> SettingsScreen(vm)
         Screen.Session -> SessionScreen(vm)
     }
     Invitations(vm)
@@ -77,7 +76,7 @@ private fun Invitations(vm: AppViewModel) {
                     Text("${i.from.name} t'invite")
                 }
             },
-            text = { Text("Une partie de ${i.game.name.lowercase()}" + (if (i.target > 0) " en ${i.game.targetName(i.target)} ?" else " ?"), style = MaterialTheme.typography.bodyLarge) },
+            text = { Text("Une partie ${if (i.game.name.first() in "AEIOUY") "d'" else "de "}${i.game.name.lowercase()}" + (if (i.target > 0) " en ${i.game.targetName(i.target)} ?" else " ?"), style = MaterialTheme.typography.bodyLarge) },
             confirmButton = { GameButton("Jouer") { vm.answer(true) } },
             dismissButton = { GameButton("Refuser", tone = Tone.BLEU) { vm.answer(false) } },
         )
@@ -109,12 +108,17 @@ private fun Invitations(vm: AppViewModel) {
     }
 }
 
-/** Demande une fois l'autorisation de notifier, utile seulement pour les invitations en ligne. */
+private var notificationsAsked = false
+
+/** Demande l'autorisation de notifier, une fois par lancement : elle sert aux invitations quand l'app est fermée. */
 @Composable
 fun AskNotifications() {
     if (Build.VERSION.SDK_INT < 33 || BuildConfig.FB_APP_ID.isEmpty()) return
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    LaunchedEffect(Unit) { ask.launch(Manifest.permission.POST_NOTIFICATIONS) }
+    LaunchedEffect(Unit) {
+        if (!notificationsAsked) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+        notificationsAsked = true
+    }
 }
 
 @Composable

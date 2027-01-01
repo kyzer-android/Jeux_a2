@@ -3,6 +3,7 @@ package com.kyzer.jeuxa2.net
 import com.kyzer.jeuxa2.core.Clock
 import org.json.JSONObject
 import java.io.IOException
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.CountDownLatch
@@ -23,6 +24,10 @@ abstract class GuestBase(private val me: Identity, private val onState: (Session
     private val pulse = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "jeux-signe").apply { isDaemon = true } }
 
     private var beats: ScheduledFuture<*>? = null
+
+    /** Dernier état reçu (voir HostSession.series). */
+    private var series = ""
+    private var seen = 0
 
     /** App en veille : plus rien ne part ni ne se reconnecte. */
     @Volatile protected var asleep = false
@@ -51,7 +56,26 @@ abstract class GuestBase(private val me: Identity, private val onState: (Session
     private fun beat() {
         if (last?.connected != true) return
         send(JSONObject().put("t", "beat"))
-        if (System.nanoTime() - heardAt > Protocol.QUIET_MS * 1_000_000) lost()
+        if (System.nanoTime() - heardAt > quietMs * 1_000_000) silent()
+    }
+
+    /** Silence toléré avant [silent]. */
+    protected open val quietMs get() = Protocol.QUIET_MS
+
+    /** L'hôte ne dit plus rien. */
+    protected open fun silent() = lost()
+
+    /** Laisse à l'hôte le temps de répondre par un autre chemin. */
+    protected fun patience() {
+        heardAt = System.nanoTime()
+    }
+
+    protected fun later(ms: Long, block: () -> Unit) {
+        try {
+            pulse.schedule(block, ms, TimeUnit.MILLISECONDS)
+        } catch (_: RejectedExecutionException) {
+            // Partie quittée.
+        }
     }
 
     /** Envoie un message à l'hôte, si le canal est ouvert. */
@@ -71,8 +95,10 @@ abstract class GuestBase(private val me: Identity, private val onState: (Session
         shutdown()
     }
 
-    protected fun hello() = send(me.into(JSONObject().put("t", "hello").put("menu", menu)))
+    protected fun greeting() = me.into(JSONObject().put("t", "hello").put("menu", menu))
+    protected fun hello() = send(greeting())
 
+    @Synchronized
     protected fun lost() {
         val playing = last ?: return
         if (running && playing.connected) {
@@ -86,7 +112,8 @@ abstract class GuestBase(private val me: Identity, private val onState: (Session
         onState(SessionState.Ended(reason))
     }
 
-    fun receive(m: JSONObject) {
+    @Synchronized
+    open fun receive(m: JSONObject) {
         if (!running) return
         heardAt = System.nanoTime()
         when (m.optString("t")) {
@@ -94,6 +121,10 @@ abstract class GuestBase(private val me: Identity, private val onState: (Session
             "beat" -> if (last?.connected == false) hello()
             "state" -> {
                 val view = m.optJSONObject("view") ?: return
+                // Un état plus ancien, arrivé en retard par l'autre chemin.
+                if (m.optString("s") == series && m.optInt("n") <= seen) return
+                series = m.optString("s")
+                seen = m.optInt("n")
                 val clock = m.optLong("total").takeIf { it > 0 }?.let { Clock(m.optLong("left"), it, running = m.optBoolean("running", true)) }
                 last = SessionState.Playing(
                     m.optString("game"), m.optString("host").take(20), m.optString("avatar").take(20), true, view, clock,
@@ -185,20 +216,142 @@ class GuestSession(
     }
 }
 
-/** Invité en ligne : tout passe par le serveur, qui signale les coupures. */
+/**
+ * Invité par le serveur. La partie commence tout de suite par lui ; si l'hôte est sur le même réseau local, elle passe
+ * en direct dès qu'il y répond, et revient par le serveur si ce réseau lâche. Rien ne change à l'écran.
+ */
 class RelayGuestSession(
     me: Identity,
     private val link: Link,
+    /** Un socket vers le réseau local, ou null si ce téléphone n'y est pas. */
+    private val newSocket: () -> Socket? = { null },
     onState: (SessionState) -> Unit,
 ) : GuestBase(me, onState) {
+    /** Liaison directe ouverte ; elle ne sert qu'une fois que l'hôte y a répondu. */
+    @Volatile private var near: LineConnection? = null
+    @Volatile private var direct = false
+
+    /** Où trouver l'hôte sur le réseau local, et qui il doit être. */
+    private var place: JSONObject? = null
+    private var trying = false
+    private var notBefore = System.nanoTime()
+    @Volatile private var relayUp = true
+
+    /** Vrai quand la partie passe par le réseau local, sans le serveur. */
+    val isDirect get() = direct
+
     init {
         onState(SessionState.Connecting)
         hello()
     }
 
-    override fun send(message: JSONObject) = link.send(message)
-    override fun shutdown() = link.close()
+    override fun send(message: JSONObject) = (near?.takeIf { direct } ?: link).send(message)
 
-    /** L'hôte, ou ma propre connexion, a disparu puis est revenu. */
-    fun peerOnline(online: Boolean) = if (online) hello() else lost()
+    override fun shutdown() {
+        near?.close()
+        link.close()
+    }
+
+    override fun setAsleep(asleep: Boolean) {
+        super.setAsleep(asleep)
+        if (asleep) near?.close()
+    }
+
+    override val quietMs get() = if (direct) Protocol.DIRECT_QUIET_MS else Protocol.QUIET_MS
+    override fun silent() = near?.takeIf { direct }?.close() ?: lost()
+
+    /** L'hôte, ou ma propre connexion au serveur, a disparu puis est revenu. Sans effet sur une partie en direct. */
+    fun peerOnline(online: Boolean) {
+        relayUp = online
+        if (direct) return
+        if (online) hello() else lost()
+    }
+
+    /** Un message arrivé par le serveur. */
+    override fun receive(m: JSONObject) {
+        when (m.optString("t")) {
+            "lan" -> {
+                synchronized(this) { place = m }
+                approach()
+            }
+            // L'hôte ne m'entend plus en direct.
+            "again" -> near?.close()
+            else -> super.receive(m)
+        }
+    }
+
+    /** Essaie de joindre l'hôte sur le réseau local, pendant que la partie continue par le serveur. */
+    private fun approach() {
+        val goal = synchronized(this) {
+            val p = place ?: return
+            if (!running || asleep || near != null || trying || System.nanoTime() - notBefore < 0) return
+            trying = true
+            p
+        }
+        Thread({
+            val c = connect(goal)
+            val kept = synchronized(this) {
+                trying = false
+                if (running && !asleep) near = c
+                near === c
+            }
+            if (c != null) {
+                if (kept) {
+                    c.start()
+                    c.send(greeting())
+                } else c.close()
+            }
+        }, "jeux-approche").apply { isDaemon = true }.start()
+    }
+
+    private fun connect(goal: JSONObject): LineConnection? {
+        val ip = goal.optString("ip")
+        val port = goal.optInt("port")
+        // Seulement une adresse de réseau local, écrite en chiffres.
+        if (!IP.matches(ip) || port !in 1..65535) return null
+        var socket: Socket? = null
+        return try {
+            val at = InetAddress.getByName(ip)
+            if (!at.isSiteLocalAddress && !at.isLoopbackAddress) return null
+            socket = newSocket() ?: return null
+            socket.connect(InetSocketAddress(at, port), Protocol.DIRECT_CONNECT_MS)
+            LineConnection(socket, onMessage = { c, m -> nearby(c, m, goal.optString("s")) }, onClosed = ::left)
+        } catch (_: IOException) {
+            socket?.close()
+            null
+        }
+    }
+
+    private fun nearby(c: LineConnection, m: JSONObject, host: String) {
+        synchronized(this) {
+            if (c !== near) return
+            if (!direct) {
+                // À cette adresse, ce n'est pas lui : sur un autre Wi-Fi, un autre téléphone peut avoir la même.
+                if (m.optString("t") != "state" || m.optString("s") != host) {
+                    place = null
+                    return c.close()
+                }
+                direct = true
+            }
+        }
+        super.receive(m)
+    }
+
+    /** La liaison directe est tombée : on reprend par le serveur, et on retentera plus tard. */
+    private fun left(c: LineConnection) {
+        synchronized(this) {
+            if (c !== near) return
+            near = null
+            direct = false
+            if (!running || asleep) return
+            notBefore = System.nanoTime() + Protocol.DIRECT_RETRY_MS * 1_000_000
+        }
+        patience()
+        if (relayUp) hello() else lost()
+        later(Protocol.DIRECT_RETRY_MS + 100) { approach() }
+    }
+
+    private companion object {
+        val IP = Regex("""\d{1,3}(\.\d{1,3}){3}""")
+    }
 }

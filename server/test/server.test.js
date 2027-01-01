@@ -86,7 +86,8 @@ test('invitation, relais dans les deux sens, coupure et retour', async (t) => {
   assert.deepStrictEqual((await b2.next('relay')).m, { x: 3 });
 
   a.send({ t: 'leave', table: id });
-  await b2.next('table-end');
+  // Un départ voulu n'est pas une table oubliée par le serveur.
+  assert.ok(!(await b2.next('table-end')).lost);
 });
 
 test("un tiers ne peut ni lire ni écrire à la table des autres", async (t) => {
@@ -96,7 +97,7 @@ test("un tiers ne peut ni lire ni écrire à la table des autres", async (t) => 
   await eve.next('welcome');
   eve.send({ t: 'relay', table: id, m: { triche: true } });
   eve.send({ t: 'rejoin', table: id });
-  await eve.next('table-end');
+  assert.strictEqual((await eve.next('table-end')).lost, true);
   assert.ok(!b.queue.some((m) => m.t === 'relay'));
   eve.send({ t: 'invite', to: 'B', game: 'gin-rami' });
   assert.match((await eve.next('invite-failed')).why, /déjà en partie/);

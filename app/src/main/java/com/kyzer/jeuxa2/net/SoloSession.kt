@@ -80,7 +80,7 @@ class SoloSession(
         // Le menu n'arrête que mon chrono : pendant son tour, le bot joue normalement.
         val reading = menu && 0 in game.awaited
         clock.update(game.turnKey, run = !paused && !reading, introMs = game.introMs + opening.extraMs(game.turnKey))
-        onState(SessionState.Playing(def.id, "Bot", BOT_AVATAR, connected = true, view = game.viewFor(0), clock = clock.snapshot(), solo = true))
+        onState(SessionState.Playing(def.id, ROBI.name, ROBI.avatar, connected = true, view = game.viewFor(0), clock = clock.snapshot(), solo = true))
     }
 
     private fun publish() {
@@ -94,9 +94,5 @@ class SoloSession(
             exec.schedule({ if (game.act(1, move)) publish() }, wait, TimeUnit.MILLISECONDS)
         } catch (_: RejectedExecutionException) {
         }
-    }
-
-    private companion object {
-        const val BOT_AVATAR = "robot"
     }
 }
