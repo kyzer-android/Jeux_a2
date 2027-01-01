@@ -67,3 +67,12 @@ capture 12 partie Shirley
    coup de Shirley 16
    coup de Mathieu 4
    ok 14 s
+== quitter
+   meme partie f6d82899 rev 10 places ['a944', 'a256'] en cours
+capture 13 quitter Mathieu
+    Shirley chemin serveur
+capture 14 partie-fermee Shirley
+capture 15 accueil-en-cours Mathieu
+capture 16 accueil-en-cours Shirley
+   meme partie f6d82899 rev 10 places ['a944', 'a256'] en cours
+   ok 25 s
