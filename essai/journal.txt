@@ -98,3 +98,9 @@ Mathieu ['Jeux à 2', 'Mathieu', 'Dernières parties', 'Réglages', 'Avec qui tu
 capture 20 ECHEC-sans-serveur Shirley
 Shirley ['Jeux à 2', 'Shirley', 'Avec qui tu joues ?', 'Mathieu', 'Sur ton Wi-Fi', 'Robi', 'BOT', 'Toujours prêt', "Pas de connexion au serveur. L'app cherche les joueurs sur ton Wi-Fi…", 'Dernières parties', 'Réglages']
 
+== retour-serveur
+    Shirley chemin direct
+capture 21 awale Mathieu
+    Shirley chemin serveur
+capture 22 deux-parties Mathieu
+   ok 45 s
