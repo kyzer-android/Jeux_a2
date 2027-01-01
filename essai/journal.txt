@@ -132,3 +132,19 @@ capture 23 deux-parties Mathieu
 capture 24 robi Mathieu
 capture 25 accueil-robi Mathieu
    ok 33 s
+== ancienne-sauvegarde
+awale-b1ad000b-27fc-3803-8315-bd0f1bdb0335.json
+othello-b1ad000b-27fc-3803-8315-bd0f1bdb0335.json
+
+/data/data/com.kyzer.jeuxa2.debug/files:
+bot
+parties
+profileInstalled
+
+/data/data/com.kyzer.jeuxa2.debug/files/parties:
+othello-b1ad000b-27fc-3803-8315-bd0f1bdb0335.json
+
+capture 26 ancienne-partie Mathieu
+    Shirley chemin direct
+   reprise [0, 0] 19
+   ok 24 s
