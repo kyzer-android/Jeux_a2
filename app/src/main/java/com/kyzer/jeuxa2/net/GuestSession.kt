@@ -13,7 +13,12 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 /** Ce que fait un invité quel que soit le réseau : se présenter, afficher ce que l'hôte envoie. */
-abstract class GuestBase(private val me: Identity, private val onState: (SessionState) -> Unit) : Session {
+abstract class GuestBase(
+    private val me: Identity,
+    /** Une copie de la partie, à garder (voir Saves). */
+    private val onKeep: (JSONObject) -> Unit,
+    private val onState: (SessionState) -> Unit,
+) : Session {
     @Volatile protected var running = true
         private set
     @Volatile protected var last: SessionState.Playing? = null
@@ -131,12 +136,13 @@ abstract class GuestBase(private val me: Identity, private val onState: (Session
                     opponentInMenu = m.optBoolean("menu"),
                 ).also(onState)
             }
+            "keep" -> m.optJSONObject("g")?.let(onKeep)
             "refuse" -> end(m.optString("why"))
             "bye" -> hostLeft()
         }
     }
 
-    fun hostLeft() = end("${last?.opponent ?: "L'autre joueur"} a quitté la table. S'il la reprend, il t'invitera à nouveau.")
+    fun hostLeft() = end(leftMessage(last))
 }
 
 /** Invité sur le Wi-Fi : parle directement au téléphone de l'hôte, et s'y reconnecte seul après une coupure. */
@@ -146,8 +152,9 @@ class GuestSession(
     me: Identity,
     /** Permet de forcer le passage par le Wi-Fi (voir Lan.wifiSocket). */
     private val newSocket: () -> Socket = { Socket() },
+    onKeep: (JSONObject) -> Unit = {},
     onState: (SessionState) -> Unit,
-) : GuestBase(me, onState) {
+) : GuestBase(me, onKeep, onState) {
     @Volatile private var connection: LineConnection? = null
     private val stopped = CountDownLatch(1)
 
@@ -225,8 +232,9 @@ class RelayGuestSession(
     private val link: Link,
     /** Un socket vers le réseau local, ou null si ce téléphone n'y est pas. */
     private val newSocket: () -> Socket? = { null },
+    onKeep: (JSONObject) -> Unit = {},
     onState: (SessionState) -> Unit,
-) : GuestBase(me, onState) {
+) : GuestBase(me, onKeep, onState) {
     /** Liaison directe ouverte ; elle ne sert qu'une fois que l'hôte y a répondu. */
     @Volatile private var near: LineConnection? = null
     @Volatile private var direct = false

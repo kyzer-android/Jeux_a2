@@ -86,8 +86,8 @@ fun SessionScreen(vm: AppViewModel) {
                 val playing = state as? SessionState.Playing
                 Text(
                     when {
-                        playing?.solo != true -> "Elle est gardée sur le téléphone de celui qui a invité. Il pourra la reprendre en invitant à nouveau le même joueur."
-                        playing.view.optString("phase") == "MATCH_OVER" -> "Elle est terminée."
+                        playing?.view?.optString("phase") == "MATCH_OVER" -> "Elle est terminée."
+                        playing?.solo != true -> "Elle est gardée : chacun de vous deux pourra la reprendre depuis l'accueil."
                         else -> "Elle est gardée sur ce téléphone. Tu la retrouveras en touchant ${playing.opponent} à l'accueil."
                     }
                 )

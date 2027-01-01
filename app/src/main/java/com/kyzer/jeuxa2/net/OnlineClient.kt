@@ -18,10 +18,18 @@ import java.util.concurrent.TimeUnit
  */
 class OnlineClient(private val events: Events) {
     interface Events {
-        fun onInvite(invite: String, from: Peer, game: String, target: Int)
+        fun onInvite(invite: String, from: Peer, game: String, target: Int, resume: Boolean)
         fun onInviteEnd(invite: String)
         fun onInviteFailed(why: String)
-        fun onStart(table: String, host: Boolean, game: String, peer: Peer)
+        
+        /** [saved] : pour l'hôte, la partie à reprendre, telle que le serveur la connaît. */
+        fun onStart(table: String, host: Boolean, game: String, peer: Peer, saved: JSONObject?)
+
+        /** Les parties en cours que le serveur connaît, sans leur contenu. */
+        fun onGames(list: List<JSONObject>)
+
+        /** Une partie plus avancée que celle de ce téléphone. */
+        fun onSaved(g: JSONObject)
         fun onRelay(table: String, message: JSONObject)
 
         /** L'autre joueur, ou ma propre connexion, disparaît ou revient. */
@@ -40,7 +48,7 @@ class OnlineClient(private val events: Events) {
 
     private val main = Handler(Looper.getMainLooper())
     private val http = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).pingInterval(10, TimeUnit.SECONDS).build()
-    private var socket: WebSocket? = null
+    @Volatile private var socket: WebSocket? = null
     private var url = ""
     private var password = ""
     private var me: Identity? = null
@@ -129,14 +137,19 @@ class OnlineClient(private val events: Events) {
                     p.peer()?.let { OnlinePlayer(it, p.optBoolean("online"), p.optBoolean("playing"), p.optBoolean("reachable")) }
                 }
             }
-            "invite" -> m.getJSONObject("from").peer()?.let { events.onInvite(m.getString("invite"), it, m.optString("game"), m.optInt("target")) }
+            "invite" -> m.getJSONObject("from").peer()?.let { events.onInvite(m.getString("invite"), it, m.optString("game"), m.optInt("target"), m.optBoolean("resume")) }
             "invite-end" -> events.onInviteEnd(m.getString("invite"))
             "invite-failed" -> events.onInviteFailed(m.optString("why"))
             "start" -> {
                 val id = m.getString("table")
                 table = id
-                m.getJSONObject("peer").peer()?.let { events.onStart(id, m.optString("role") == "host", m.optString("game"), it) }
+                m.getJSONObject("peer").peer()?.let { events.onStart(id, m.optString("role") == "host", m.optString("game"), it, m.optJSONObject("saved")) }
             }
+            "games" -> {
+                val a = m.getJSONArray("list")
+                events.onGames(List(a.length()) { a.getJSONObject(it) })
+            }
+            "save" -> events.onSaved(m.getJSONObject("g"))
             "relay" -> if (m.optString("table") == table) events.onRelay(m.getString("table"), m.getJSONObject("m"))
             "peer" -> if (m.optString("table") == table) events.onPeer(m.getString("table"), m.optBoolean("online"))
             "voice" -> if (m.optString("table") == table) events.onVoice(m.optString("url"), m.optString("token"), m.optString("why"))

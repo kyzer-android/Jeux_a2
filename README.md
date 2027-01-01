@@ -6,7 +6,7 @@ App Android de jeux à deux, un téléphone chacun : gin rami, Ramicube, awalé,
 - **Sans serveur** : les téléphones du même Wi-Fi qui ont l'app ouverte se voient tout seuls. L'appel audio n'est alors pas disponible.
 - **Contre Robi, le bot** : pour s'entraîner seul.
 
-Celui qui invite tient la partie sur son téléphone. Une partie quittée y est gardée, une par joueur et par jeu, pour la reprendre plus tard.
+Le téléphone de celui qui invite tient la partie, et le serveur la garde après chaque coup : une seule par jeu et par couple de joueurs, dans `parties.json` sur le volume. Chacun des deux peut la reprendre. Les téléphones en ont une copie pour jouer sans serveur ; la version la plus avancée l'emporte à son retour. Les parties contre le bot restent sur le téléphone.
 
 ## 1. Installer le serveur
 

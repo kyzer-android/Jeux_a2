@@ -9,6 +9,7 @@ import com.kyzer.jeuxa2.core.Effects
 import com.kyzer.jeuxa2.core.Finished
 import com.kyzer.jeuxa2.core.GameDef
 import com.kyzer.jeuxa2.core.Sfx
+import com.kyzer.jeuxa2.core.Saves
 import com.kyzer.jeuxa2.core.Storage
 import com.kyzer.jeuxa2.ginrami.ints
 import com.kyzer.jeuxa2.maj.InstallReceiver
@@ -37,6 +38,7 @@ import com.kyzer.jeuxa2.net.Standby
 import com.kyzer.jeuxa2.net.VoiceCall
 import com.kyzer.jeuxa2.net.VoiceState
 import com.kyzer.jeuxa2.net.VoiceStep
+import com.kyzer.jeuxa2.net.leftMessage
 import com.kyzer.jeuxa2.net.roster
 import com.kyzer.jeuxa2.scene.Arrival
 import kotlinx.coroutines.Dispatchers
@@ -67,7 +69,7 @@ sealed interface Screen {
 }
 
 /** Invitation reçue, quel que soit le réseau. */
-data class Incoming(val key: Any, val from: Peer, val game: GameDef, val target: Int, val accept: () -> Unit, val decline: () -> Unit)
+data class Incoming(val key: Any, val from: Peer, val game: GameDef, val target: Int, val resume: Boolean, val accept: () -> Unit, val decline: () -> Unit)
 
 /** Invitation envoyée, en attente de réponse. */
 data class Outgoing(val to: Peer, val cancel: () -> Unit)
@@ -419,11 +421,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         closeSession()
         val gen = ++generation
         viewModelScope.launch {
-            val saved = if (resume) storage.savedGame(game.id, to.peer.id) else null
+            val known = storage.duo(game.id, to.peer.id)
+            val saved = known?.takeIf { resume && Saves.ongoing(it) }
             val points = pointsOf(saved, game)
             val host = withContext(Dispatchers.IO) {
                 runCatching {
-                    HostSession(game, identity(), saved, turnFor(game) * 1000L, points, invited = to.peer, onState = { onState(gen, it) }, onSave = { storage.saveGame(game.id, to.peer.id, it) })
+                    HostSession(game, identity(), saved, turnFor(game) * 1000L, points, invited = to.peer, after = known?.optLong("at") ?: 0, onState = { onState(gen, it) }, onSave = ::keep)
                 }.getOrNull()
             }
             if (host == null || gen != generation) {
@@ -432,7 +435,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
             }
             current = host
             updateTalk()
-            val cancel = node.invite(to, game.id, points, host.port) { why ->
+            val cancel = node.invite(to, game.id, points, saved != null, host.port) { why ->
                 onMain {
                     if (gen != generation) return@onMain
                     outgoing.value = null
@@ -455,12 +458,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
             game == null || updater.state.value !is UpdateState.Ok -> i.decline("Ce joueur doit d'abord mettre l'app à jour.")
             busy() -> i.decline("${playerName.value} est déjà occupé.")
             else -> receive(
-                Incoming(i, i.from, game, i.target, accept = {
+                Incoming(i, i.from, game, i.target, i.resume, accept = {
                     i.accept()
                     closeSession()
                     val gen = ++generation
                     screen.value = Screen.Session
-                    current = GuestSession(i.host, i.port, identity(), { Lan.wifiSocket(getApplication()) }) { onState(gen, it) }
+                    current = GuestSession(i.host, i.port, identity(), { Lan.wifiSocket(getApplication()) }, ::keep) { onState(gen, it) }
                     updateTalk()
                 }, decline = { i.decline() })
             )
@@ -490,8 +493,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
     private fun inviteOnline(to: Peer, resume: Boolean) {
         closeSession()
         wantsResume = resume
-        val saved = if (resume) storage.savedGame(game.value.id, to.id) else null
-        online.send(JSONObject().put("t", "invite").put("to", to.id).put("game", game.value.id).put("target", pointsOf(saved, game.value)))
+        val saved = if (resume) storage.duo(game.value.id, to.id) else null
+        online.send(JSONObject().put("t", "invite").put("to", to.id).put("game", game.value.id).put("target", pointsOf(saved, game.value)).put("resume", resume))
         outgoing.value = Outgoing(to) {
             online.send(JSONObject().put("t", "cancel"))
             outgoing.value = null
@@ -500,14 +503,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
 
     override fun onWelcome() = Push.token { online.send(JSONObject().put("t", "fcm").put("token", it)) }
 
-    override fun onInvite(invite: String, from: Peer, game: String, target: Int) {
+    override fun onInvite(invite: String, from: Peer, game: String, target: Int, resume: Boolean) {
         val reply = { type: String -> online.send(JSONObject().put("t", type).put("invite", invite)) }
         val def = Catalogue.find(game)
         if (def == null || busy() || updater.state.value !is UpdateState.Ok) {
             if (incoming.value?.key != invite) reply("decline")
             return
         }
-        receive(Incoming(invite, from, def, target, accept = { reply("accept") }, decline = { reply("decline") }))
+        receive(Incoming(invite, from, def, target, resume, accept = { reply("accept") }, decline = { reply("decline") }))
     }
 
     override fun onInviteEnd(invite: String) {
@@ -519,7 +522,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         notice.value = why
     }
 
-    override fun onStart(table: String, host: Boolean, game: String, peer: Peer) {
+    override fun onStart(table: String, host: Boolean, game: String, peer: Peer, saved: JSONObject?) {
         val def = Catalogue.find(game) ?: return
         outgoing.value = null
         incoming.value = null
@@ -528,15 +531,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         relay = link
         screen.value = Screen.Session
         current = if (host) {
-            val saved = if (wantsResume) storage.savedGame(game, peer.id) else null
+            // Le serveur a la dernière version, sauf s'il vient tout juste de revenir et que la mienne est encore en route.
+            saved?.let(storage::keepDuo)
+            val known = storage.duo(game, peer.id)
             // L'hôte propose aussi le réseau local : l'invité y passe tout seul s'il peut l'y joindre.
             HostSession(
-                def, identity(), saved, turnFor(def) * 1000L, targetFor(def), address = Lan::localIp, invited = peer,
-                onState = { onState(gen, it) }, onSave = { storage.saveGame(game, peer.id, it) },
+                def, identity(), known?.takeIf { wantsResume && Saves.ongoing(it) }, turnFor(def) * 1000L, targetFor(def), address = Lan::localIp, invited = peer,
+                after = known?.optLong("at") ?: 0, onState = { onState(gen, it) }, onSave = ::keep,
             ).also { onlineHost = it }
         } else {
             val socket = { if (Lan.localIp() == null) null else Lan.wifiSocket(getApplication()) }
-            RelayGuestSession(identity(), link, socket) { onState(gen, it) }.also { onlineGuest = it }
+            RelayGuestSession(identity(), link, socket, ::keep) { onState(gen, it) }.also { onlineGuest = it }
         }
         updateTalk()
     }
@@ -562,10 +567,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         if (lost && (onlineHost?.isDirect == true || onlineGuest?.isDirect == true)) return updateTalk()
         onlineGuest?.hostLeft()
         if (onlineHost != null) {
-            val name = (session.value as? SessionState.Playing)?.opponent ?: "L'autre joueur"
+            val why = leftMessage(session.value as? SessionState.Playing)
             closeSession()
-            session.value = SessionState.Ended("$name a quitté la table. Tu pourras reprendre la partie en l'invitant à nouveau.")
+            session.value = SessionState.Ended(why)
         }
+    }
+
+    // ------------------------------------------------------------ Parties à deux gardées
+
+    /** Un coup vient d'être joué : ce téléphone en garde une copie, et le serveur la version commune. Hors du thread principal. */
+    private fun keep(g: JSONObject) {
+        if (storage.keepDuo(g)) online.send(JSONObject().put("t", "save").put("g", g))
+    }
+
+    /** À la connexion, chacun donne à l'autre ce qu'il a de plus avancé : ici, les parties jouées sans le serveur. */
+    override fun onGames(list: List<JSONObject>) {
+        val (send, load) = Saves.compare(storage.duos(), list, storage.playerId)
+        send.forEach { online.send(JSONObject().put("t", "save").put("g", it)) }
+        load.forEach { (game, other) -> online.send(JSONObject().put("t", "load").put("game", game).put("with", other)) }
+    }
+
+    override fun onSaved(g: JSONObject) {
+        if (storage.keepDuo(g)) ongoing.value = readOngoing()
     }
 
     // ------------------------------------------------------------ Parties
@@ -631,7 +654,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
 
     private fun readOngoing(): Map<String, List<String>> {
         fun real(ids: List<String>) = ids.filter { Catalogue.find(it) != null }
-        return storage.savedGames().groupBy({ it.optString("guestId") }, { it.optString("game") }).mapValues { real(it.value) } +
+        return storage.duos().filter(Saves::ongoing).groupBy({ Saves.otherOf(it, storage.playerId).orEmpty() }, { it.optString("game") }).mapValues { real(it.value) } +
             (ROBI.id to real(storage.soloGames()))
     }
 

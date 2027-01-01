@@ -217,3 +217,79 @@ test('appel audio non configuré : réponse claire', async (t) => {
   a.send({ t: 'voice', table: id });
   assert.match((await a.next('voice')).why, /pas configuré/);
 });
+
+// ---------------------------------------------------------------- Parties en cours
+
+const party = (over = {}) => ({ uid: 'p1', game: 'gin-rami', seats: ['A', 'B'], rev: 1, at: 1000, turnMs: 60000, state: { match: 'p1', n: 1 }, ...over });
+
+test('une seule partie par jeu et par couple, la même pour les deux, que chacun peut reprendre', async (t) => {
+  const { port, dir } = await start(t);
+  const a = await phone(port, 'A', 'Alice');
+  const b = await phone(port, 'B', 'Bob');
+  assert.deepStrictEqual((await b.next('games')).list, []);
+  // Chacun avait la sienne, d'avant : la dernière jouée reste, et l'autre téléphone la reçoit.
+  a.send({ t: 'save', g: party() });
+  assert.strictEqual((await b.next('save')).g.uid, 'p1');
+  b.send({ t: 'save', g: party({ uid: 'p2', seats: ['B', 'A'], at: 2000 }) });
+  assert.strictEqual((await a.next('save')).g.uid, 'p2');
+  a.send({ t: 'save', g: party({ rev: 50, at: 1500 }) });
+  assert.strictEqual((await a.next('save')).g.uid, 'p2');
+  assert.strictEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(dir, 'parties.json'), 'utf8'))).length, 1);
+
+  // Alice reprend la partie que Bob avait lancée : les places ne changent pas.
+  a.send({ t: 'invite', to: 'B', game: 'gin-rami', target: 150, resume: true });
+  const i = await b.next('invite');
+  assert.strictEqual(i.resume, true);
+  b.send({ t: 'accept', invite: i.invite });
+  const sa = await a.next('start');
+  assert.deepStrictEqual([sa.role, sa.saved.uid, sa.saved.seats], ['host', 'p2', ['B', 'A']]);
+  assert.strictEqual((await b.next('start')).saved, undefined);
+
+  // À la même table, l'autre n'a pas besoin que le serveur la lui renvoie. Une version en retard ne remplace rien.
+  a.send({ t: 'save', g: party({ uid: 'p2', rev: 3, at: 3000, state: { n: 3 } }) });
+  a.send({ t: 'save', g: party({ uid: 'p2', rev: 2, at: 9000, state: { n: 2 } }) });
+  assert.strictEqual((await a.next('save')).g.rev, 3);
+  assert.ok(!b.queue.some((m) => m.t === 'save'));
+});
+
+test('les parties survivent à un redémarrage, une partie finie ne revient pas', async (t) => {
+  const first = await start(t);
+  const a = await phone(first.port, 'A', 'Alice');
+  a.send({ t: 'save', g: party({ rev: 4 }) });
+  a.send({ t: 'save', g: party({ game: 'awale', uid: 'x' }) });
+  a.send({ t: 'save', g: party({ game: 'awale', uid: 'x', rev: 2, state: undefined }) });
+  a.send({ t: 'load', game: 'awale', with: 'B' });
+  assert.strictEqual((await a.next('save')).g.state, undefined);
+
+  const server = createServer({ password: 'secret', dataDir: first.dir, log: { error: () => {} } });
+  server.listen(0);
+  await once(server, 'listening');
+  t.after(() => server.stop());
+  const b = await phone(server.address().port, 'B', 'Bob');
+  const { list } = await b.next('games');
+  assert.deepStrictEqual(list.map((g) => [g.game, g.rev]).sort(), [['awale', 2], ['gin-rami', 4]]);
+  assert.ok(list.every((g) => !('state' in g)));
+  // La vieille copie de Bob ne ressuscite pas la partie finie.
+  b.send({ t: 'save', g: party({ game: 'awale', uid: 'x', rev: 1 }) });
+  assert.strictEqual((await b.next('save')).g.rev, 2);
+  await phone(server.address().port, 'A', 'Alice');
+  b.send({ t: 'invite', to: 'A', game: 'awale', resume: true });
+  assert.match((await b.next('invite-failed')).why, /plus en cours/);
+});
+
+test("un tiers ne voit ni ne modifie la partie des autres, et une partie mal formée est ignorée", async (t) => {
+  const { port } = await start(t);
+  const a = await phone(port, 'A', 'Alice');
+  a.send({ t: 'save', g: party() });
+  for (const bad of [null, 3, {}, party({ seats: ['A'] }), party({ seats: ['A', 'A'] }), party({ rev: 'x' }), party({ uid: '' }), party({ seats: ['A', { x: 1 }] })]) a.send({ t: 'save', g: bad });
+  const eve = await phone(port, 'E', 'Eve');
+  assert.deepStrictEqual((await eve.next('games')).list, []);
+  eve.send({ t: 'save', g: party({ rev: 99 }) });
+  eve.send({ t: 'load', game: 'gin-rami', with: 'B' });
+  eve.send({ t: 'load', game: 'gin-rami', with: 'A' });
+  a.send({ t: 'load', game: 'gin-rami', with: 'B' });
+  assert.strictEqual((await a.next('save')).g.rev, 1);
+  eve.send({ t: 'ping' });
+  await eve.next('pong');
+  assert.ok(!eve.queue.some((m) => m.t === 'save'));
+});

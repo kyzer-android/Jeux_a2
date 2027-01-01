@@ -30,7 +30,7 @@ class SessionTest {
     private val guestId = Identity("G", "Bob", "renard", 1)
 
     private fun host(port: Int = 0, from: JSONObject? = null, turnMs: Long = 0) =
-        HostSession(GinRamiDef, hostId, from, turnMs, 150, port, onState = { h = it }, onSave = { saved = it?.let { s -> JSONObject(s.toString()) } })
+        HostSession(GinRamiDef, hostId, from, turnMs, 150, port, onState = { h = it }, onSave = { saved = JSONObject(it.toString()) })
 
     private fun guest(port: Int, id: Identity = guestId, on: (SessionState) -> Unit = { g = it }) =
         GuestSession("127.0.0.1", port, id, onState = on)
@@ -107,7 +107,7 @@ class SessionTest {
 
     /** Le bot joue aussi la main du joueur : une partie entiere doit aller au bout sans blocage. */
     @Test fun `partie complete contre le bot`() {
-        val views = java.util.concurrent.LinkedBlockingQueue<JSONObject>()
+        val views = java.util.concurrent.LinkedBlockingDeque<JSONObject>()
         val solo = SoloSession(GinRamiDef, GinBot, delayMs = 0) { views += (it as SessionState.Playing).view }
         while (true) {
             val v = checkNotNull(views.poll(10, java.util.concurrent.TimeUnit.SECONDS)) { "partie bloquee" }
@@ -159,11 +159,12 @@ class SessionTest {
 
         // Refus.
         var answers = mutableListOf<String?>()
-        a.invite(bob, "gin-rami", 150, 4242) { answers += it }
+        a.invite(bob, "gin-rami", 150, true, 4242) { answers += it }
         waitFor("invitation") { received != null }
         assertEquals("Alice", received!!.from.name)
         assertEquals(4242, received!!.port)
         assertEquals(150, received!!.target)
+        assertTrue(received!!.resume)
         received!!.decline()
         waitFor("refus") { answers.isNotEmpty() }
         assertTrue(answers.single()!!.contains("refusé"))
@@ -172,7 +173,7 @@ class SessionTest {
         received = null
         answers = mutableListOf()
         val before = withdrawn
-        val cancel = a.invite(bob, "gin-rami", 150, 4242) { answers += it }
+        val cancel = a.invite(bob, "gin-rami", 150, false, 4242) { answers += it }
         waitFor("invitation 2") { received != null }
         cancel()
         waitFor("retrait") { withdrawn > before }
@@ -181,7 +182,7 @@ class SessionTest {
 
         // Acceptation.
         received = null
-        a.invite(bob, "gin-rami", 150, 4242) { answers += it }
+        a.invite(bob, "gin-rami", 150, false, 4242) { answers += it }
         waitFor("invitation 3") { received != null }
         received!!.accept()
         waitFor("accord") { answers.isNotEmpty() }
@@ -455,7 +456,7 @@ class SessionTest {
     @Test fun `quitter puis reprendre contre le bot, dans tous les jeux`() {
         for (def in Catalogue.games) {
             val bot = def.bot ?: continue
-            val views = java.util.concurrent.LinkedBlockingQueue<JSONObject>()
+            val views = java.util.concurrent.LinkedBlockingDeque<JSONObject>()
             var kept: JSONObject? = null
             var saves = 0
             fun open(saved: JSONObject?) = SoloSession(
@@ -485,7 +486,8 @@ class SessionTest {
             val again = open(saved)
             val shown = views.poll(10, java.util.concurrent.TimeUnit.SECONDS)!!
             assertEquals(def.id, expected.toString(), shown.toString())
-            views.put(shown)
+            // En tete : le bot a pu deja jouer, et sa vue est plus recente.
+            views.putFirst(shown)
             // Une partie menee au bout n'est plus a reprendre.
             assertTrue(play(again, 100_000))
             waitFor("${def.id} : fin") { kept == null }
