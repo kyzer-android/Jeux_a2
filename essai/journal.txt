@@ -156,3 +156,9 @@ capture 38 quitter Mathieu
     Shirley chemin serveur
 capture 39 partie-fermee Shirley
    ok 62 s
+== robi
+   coup de Mathieu 20
+   coup de Mathieu 18
+capture 40 accueil-robi Mathieu
+   meme partie vieille- rev 3 places ['a256', 'a944'] en cours
+   ok 30 s
