@@ -138,3 +138,21 @@ capture 34 quitter Shirley
     Mathieu chemin serveur
 capture 35 partie-fermee Mathieu
    ok 73 s
+== doublons
+total 8
+-rw-rw-rw- 1 u0_a192 u0_a192 575 2026-12-28 12:00 othello-658e9dd0-b5a3-3534-a680-14aa6dd3aebf.json
+
+total 8
+-rw-rw-rw- 1 u0_a192 u0_a192 576 2026-12-30 12:00 othello-e33af0f1-42e0-3cbf-b06f-e48ae63f382c.json
+
+   meme partie vieille- rev 1 places ['a256', 'a944'] en cours
+capture 36 doublons-reunis Mathieu
+capture 37 invitation-reprise Shirley
+    Shirley chemin direct
+   coup de Shirley 42
+   coup de Mathieu 18
+   meme partie vieille- rev 3 places ['a256', 'a944'] en cours
+capture 38 quitter Mathieu
+    Shirley chemin serveur
+capture 39 partie-fermee Shirley
+   ok 62 s
