@@ -152,3 +152,24 @@ Mathieu ['blanc', 'noir', 'blanc', 'blanc', 'blanc', 'blanc', 'blanc', 'blanc', 
 capture 25 ECHEC-sans-serveur Shirley
 Shirley ['noir', 'blanc', 'blanc', 'blanc', 'blanc', 'blanc', 'blanc', 'blanc', 'noir', 'noir', 'noir', 'blanc', 'blanc', 'noir', 'noir', 'noir', 'noir', 'noir', 'noir', 'noir', 'noir', 'Mathieu', 'noir', '11', 'pions', 'joue les noirs', 'Temps restant : 2 secondes', '2', 'Toi', 'blanc', '8', 'pions', 'joue les blancs', 'Choisis une case', 'Temps écoulé. Mathieu a retourné 1 pion', 'Menu', "Parler avec l'autre joueur"]
 
+== retour-serveur
+    Shirley chemin serveur
+capture 26 INTROUVABLE Mathieu
+['Partie fermée', "Shirley a quitté la table. Tu pourras reprendre la partie en l'invitant à nouveau.", 'Retour']
+Traceback (most recent call last):
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 67, in etape
+    try: f(); print("   ok",round(time.time()-t),"s",flush=True)
+         ~^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 160, in retour_serveur
+    serveur(True); A.find("En ligne",wait=40); B.find("En ligne",wait=40); A.tap("Shirley"); A.tap("Awalé",exact=True); A.last=B.last=None; A.tap("Inviter",exact=True); B.find("Mathieu t'invite"); B.tap("Jouer",exact=True)
+                   ~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 40, in find
+    s.shot("INTROUVABLE"); print(s.textes()); raise AssertionError(f"{s.nom} : introuvable : {t}")
+                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Mathieu : introuvable : En ligne
+capture 27 ECHEC-retour-serveur Mathieu
+Mathieu ['Partie fermée', "Shirley a quitté la table. Tu pourras reprendre la partie en l'invitant à nouveau.", 'Retour']
+
+capture 28 ECHEC-retour-serveur Shirley
+Shirley ['Partie fermée', "Mathieu a quitté la table. S'il la reprend, il t'invitera à nouveau.", 'Retour']
+
