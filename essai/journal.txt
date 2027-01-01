@@ -1,6 +1,6 @@
 Stopping Daemon(s)
 1 Daemon stopped
-Mem:           15983        8460         208          50        7709        7522
+Mem:           15983        7841         348          50        8220        8141
 Loading local repository...                                                     
 [=========                              ] 25% Loading local repository...       
 Auto-selecting single ABI x86_64
@@ -18,117 +18,19 @@ Shirley b'Performing Streamed Install\nSuccess\n'
 Input method com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME: now disabled for user #0
 Input method com.google.android.tts/com.google.android.apps.speech.tts.googletts.settings.asr.voiceime.VoiceInputMethodService: now disabled for user #0
 
-b''
+b'restarting adbd as root\n'
 b'restarting adbd as root\n'
 adresses ['10.0.2.15', '10.0.2.16']
 5790
 47801
 47800
 
+adresse de B ['10.0.2.15', '10.0.2.17']
+
+
 
 
 == profil
+   alerte Android fermee Mathieu
 capture 1 accueil-premier Mathieu
-   ok 56 s
-== connexion
-capture 2 reglages Mathieu
-capture 3 refus Mathieu
-capture 4 accueil Mathieu
-capture 5 accueil-paysage Mathieu
-   ok 57 s
-== invitation
-capture 6 jeux Mathieu
-capture 7 jeux-paysage Mathieu
-capture 8 jeux-regles Mathieu
-capture 9 jeux-othello Mathieu
-capture 10 invitation Shirley
-    Shirley chemin direct
-   coup de Mathieu 37
-   coup de Shirley 29
-   coup de Mathieu 21
-   coup de Shirley 45
-capture 11 partie Mathieu
-capture 12 partie Shirley
-   ok 70 s
-== coupure
- blocage
-    Shirley chemin serveur
-   bascule en 11.3 s
-   coup de Mathieu 53
-   coup de Shirley 30
-   coup de Mathieu 18
- retabli
-    Shirley chemin direct
-   coup de Shirley 61
-   coup de Mathieu 31
-   ok 26 s
-== micro
-capture 13 micro-demande Shirley
-capture 14 micro-attente Mathieu
-   ok 46 s
-== serveur-coupe
-   coup de Shirley 19
-   coup de Mathieu 44
-   coup de Shirley 17
-capture 15 micro-sans-serveur Mathieu
-   coup de Mathieu 10
-   ok 38 s
-== quitter
-    Shirley chemin serveur
-capture 16 accueil-en-cours Mathieu
-capture 17 partie-fermee Shirley
-   ok 24 s
-== sans-serveur
-capture 18 INTROUVABLE Mathieu
-['Jeux à 2', 'Mathieu', 'Dernières parties', 'Réglages', 'Avec qui tu joues ?', 'Shirley', 'Sur ton Wi-Fi', 'Othello en cours', 'Robi', 'BOT', 'Toujours prêt', "Pas de connexion au serveur. L'app cherche les joueurs sur ton Wi-Fi…"]
-Traceback (most recent call last):
-  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 67, in etape
-    try: f(); print("   ok",round(time.time()-t),"s",flush=True)
-         ~^^
-  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 151, in sans_serveur
-    A.find("Injoignable"); A.shot("sans-serveur"); A.tap("Réglages",exact=True); A.field("Adresse de l'autre téléphone","10.0.2.2"); A.tap("Chercher",exact=True); A.find("Sur ton Wi-Fi",wait=40); A.shot("trouve-sur-wifi")
-    ~~~~~~^^^^^^^^^^^^^^^
-  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 40, in find
-    s.shot("INTROUVABLE"); print(s.textes()); raise AssertionError(f"{s.nom} : introuvable : {t}")
-                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-AssertionError: Mathieu : introuvable : Injoignable
-capture 19 ECHEC-sans-serveur Mathieu
-Mathieu ['Jeux à 2', 'Mathieu', 'Dernières parties', 'Réglages', 'Avec qui tu joues ?', 'Shirley', 'Sur ton Wi-Fi', 'Othello en cours', 'Robi', 'BOT', 'Toujours prêt', "Pas de connexion au serveur. L'app cherche les joueurs sur ton Wi-Fi…"]
-
-capture 20 ECHEC-sans-serveur Shirley
-Shirley ['Jeux à 2', 'Shirley', 'Avec qui tu joues ?', 'Mathieu', 'Sur ton Wi-Fi', 'Robi', 'BOT', 'Toujours prêt', "Pas de connexion au serveur. L'app cherche les joueurs sur ton Wi-Fi…", 'Dernières parties', 'Réglages']
-
-== retour-serveur
-    Shirley chemin direct
-capture 21 awale Mathieu
-    Shirley chemin serveur
-capture 22 deux-parties Mathieu
-   ok 45 s
-== robi
-   coup de Mathieu 43
-   coup de Mathieu 45
-capture 23 robi Mathieu
-capture 24 accueil-robi Mathieu
-   ok 41 s
-== ancienne-sauvegarde
-awale-660306eb-45aa-3e46-b95f-912806a6e374.json
-othello-660306eb-45aa-3e46-b95f-912806a6e374.json
-
-/data/data/com.kyzer.jeuxa2.debug/files:
-bot
-parties
-profileInstalled
-
-/data/data/com.kyzer.jeuxa2.debug/files/parties:
-othello-660306eb-45aa-3e46-b95f-912806a6e374.json
-
-capture 25 ancienne-partie Mathieu
-    Shirley chemin direct
-   reprise [0, 0] 15
-   ok 26 s
-ECHECS : ['sans-serveur']
-Jeux à 2 : port 47310, notifications inactives, appel audio actif
-Jeux à 2 : port 47310, notifications inactives, appel audio actif
-Mem:           15983        9175         176          51        7026        6807
-Swap:           3071           0        3071
-
+   ok 65 s
