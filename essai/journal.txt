@@ -1,6 +1,6 @@
 Stopping Daemon(s)
 1 Daemon stopped
-Mem:           15700        8492         187          49        7406        7208
+Mem:           15983        8460         208          50        7709        7522
 Loading local repository...                                                     
 [=========                              ] 25% Loading local repository...       
 Auto-selecting single ABI x86_64
@@ -11,8 +11,14 @@ test.ini
 
 second pret
 Mathieu b'Performing Streamed Install\nSuccess\n'
+Input method com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME: now disabled for user #0
+Input method com.google.android.tts/com.google.android.apps.speech.tts.googletts.settings.asr.voiceime.VoiceInputMethodService: now disabled for user #0
+
 Shirley b'Performing Streamed Install\nSuccess\n'
-b'restarting adbd as root\n'
+Input method com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME: now disabled for user #0
+Input method com.google.android.tts/com.google.android.apps.speech.tts.googletts.settings.asr.voiceime.VoiceInputMethodService: now disabled for user #0
+
+b''
 b'restarting adbd as root\n'
 adresses ['10.0.2.15', '10.0.2.16']
 5790
@@ -22,30 +28,5 @@ adresses ['10.0.2.15', '10.0.2.16']
 
 
 == profil
-capture 1 INTROUVABLE Mathieu
-['Fri, Jan 1', 'Fri, Jan 1', 'Gmail', 'Gmail', 'Photos', 'Photos', 'YouTube', 'YouTube', 'Home', 'Phone', 'Phone', 'Messages', 'Messages', 'Chrome', 'Chrome', 'Jeux à 2', 'Predicted app: Jeux à 2', 'Search', 'Google app', 'Voice search', 'Google Lens']
-Traceback (most recent call last):
-  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 68, in etape
-    try: f(); print("   ok",round(time.time()-t),"s",flush=True)
-         ~^^
-  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 127, in profil
-    z.find("Crée ton joueur",wait=90); z.field("Ton prénom",z.nom); z.tap(z.avatar,exact=True); z.tap("C'est parti"); z.find("Avec qui tu joues"); z.find("Robi"); z.find("mot de passe du serveur")
-                                                                    ~~~~~^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 41, in tap
-    def tap(s,t,**k): b=s.find(t,**k); s.sh(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}"); time.sleep(.7)
-                        ~~~~~~^^^^^^^
-  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 40, in find
-    s.shot("INTROUVABLE"); print(s.textes()); raise AssertionError(f"{s.nom} : introuvable : {t}")
-                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-AssertionError: Mathieu : introuvable : renard
-capture 2 ECHEC-profil Mathieu
-Mathieu ['Fri, Jan 1', 'Fri, Jan 1', 'Gmail', 'Gmail', 'Photos', 'Photos', 'YouTube', 'YouTube', 'Home', 'Phone', 'Phone', 'Messages', 'Messages', 'Chrome', 'Chrome', 'Jeux à 2', 'Predicted app: Jeux à 2', 'Search', 'Google app', 'Voice search', 'Google Lens']
-
-capture 3 ECHEC-profil Shirley
-Shirley ['Crée ton joueur', 'Ton prénom', 'Ton avatar', 'renard', 'hibou', 'chat', 'panda', 'lapin', 'ours', 'grenouille', 'koala', "C'est parti"]
-
-ECHECS : ['profil']
-Jeux à 2 : port 47310, notifications inactives, appel audio actif
-Mem:           15700        9015         191          49        6877        6685
-Swap:           3071           0        3071
-
+capture 1 accueil-premier Mathieu
+   ok 56 s
