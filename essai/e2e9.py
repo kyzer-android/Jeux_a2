@@ -41,7 +41,6 @@ class Tel:
     def tap(s,t,**k): b=s.find(t,**k); s.sh(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}"); time.sleep(.7)
     def field(s,label,text):
         s.tap(label,exact=True); s.sh("input keyevent KEYCODE_MOVE_END"); s.sh("input keyevent "+" ".join(["67"]*40)); s.sh("input text "+text); time.sleep(.5)
-        if "mInputShown=true" in s.sh("dumpsys input_method"): s.sh("input keyevent 4")
         time.sleep(.8)
     def start(s): s.sh(f"am start -n {PKG}/com.kyzer.jeuxa2.MainActivity")
     def rotate(s,r): s.sh(f"settings put system accelerometer_rotation 0; settings put system user_rotation {r}"); time.sleep(2.5)
@@ -96,7 +95,7 @@ def prepare(z):
     for k in ("window_animation_scale","transition_animation_scale","animator_duration_scale"): z.sh(f"settings put global {k} 0")
     z.sh("settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed; settings put secure show_ime_with_hard_keyboard 0")
     d="app/build/outputs/apk/debug/"; print(z.nom,z.adb("install","-r",d+[f for f in os.listdir(d) if f.endswith(".apk")][0],t=240)); z.sh(f"pm grant {PKG} android.permission.RECORD_AUDIO; pm grant {PKG} android.permission.BLUETOOTH_CONNECT; pm grant {PKG} android.permission.POST_NOTIFICATIONS")
-    z.rotate(0); z.ecoute()
+    z.rotate(0); z.ecoute(); print(z.sh("for i in $(ime list -s); do ime disable $i; done"))   # pas de clavier a l'ecran : rien a refermer
     z.start()
 
 def bloque(oui): print(B.sh(f"iptables -{'I' if oui else 'D'} OUTPUT -p tcp -d 10.0.2.2 --dport 5790 -j DROP").strip(),"blocage" if oui else "retabli",flush=True)
