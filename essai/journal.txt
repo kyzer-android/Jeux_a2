@@ -112,3 +112,11 @@ capture 18 partie-fermee Shirley
         requestedOrientation=SCREEN_ORIENTATION_NOSENSOR
 
    ok 17 s
+== sans-serveur
+capture 19 trouve-sur-wifi Mathieu
+capture 20 reprendre Mathieu
+   avant ([0, 0], 17) apres ([0, 0], 17)
+   coup de Shirley 10
+   coup de Mathieu 34
+capture 21 partie-wifi-seul Mathieu
+   ok 36 s
