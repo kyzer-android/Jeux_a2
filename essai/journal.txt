@@ -70,3 +70,14 @@ capture 12 partie Shirley
 capture 13 micro-demande Shirley
 capture 14 micro-attente Mathieu
    ok 12 s
+== serveur-coupe
+   coup de Mathieu 37
+   coup de Shirley 26
+   coup de Mathieu 53
+capture 15 micro-sans-serveur Mathieu
+   coup de Shirley 46
+   coup de Mathieu 22
+   coup de Shirley 61
+   coup de Mathieu 42
+capture 16 serveur-revenu Mathieu
+   ok 31 s
