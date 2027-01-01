@@ -76,7 +76,7 @@ private fun Invitations(vm: AppViewModel) {
                     Text("${i.from.name} t'invite")
                 }
             },
-            text = { Text("Une partie de ${i.game.name.lowercase()}" + (if (i.target > 0) " en ${i.game.targetName(i.target)} ?" else " ?"), style = MaterialTheme.typography.bodyLarge) },
+            text = { Text("Une partie ${if (i.game.name.first() in "AEIOUY") "d'" else "de "}${i.game.name.lowercase()}" + (if (i.target > 0) " en ${i.game.targetName(i.target)} ?" else " ?"), style = MaterialTheme.typography.bodyLarge) },
             confirmButton = { GameButton("Jouer") { vm.answer(true) } },
             dismissButton = { GameButton("Refuser", tone = Tone.BLEU) { vm.answer(false) } },
         )

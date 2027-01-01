@@ -50,8 +50,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -274,9 +276,9 @@ fun GamesScreen(vm: AppViewModel, peer: Peer) {
             AvatarImage(o.peer.avatar, 48.dp)
         }
     }
-    val tiles = @Composable {
+    val tiles = @Composable { tile: Dp ->
         for (line in Catalogue.games.chunked(3)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-            line.forEach { g -> GameTile(g, chosen = g == game, ongoing = g.id in o.ongoing, Modifier.weight(1f)) { vm.game.value = g } }
+            line.forEach { g -> GameTile(g, chosen = g == game, ongoing = g.id in o.ongoing, tile, Modifier.weight(1f)) { vm.game.value = g } }
             repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
         }
     }
@@ -290,12 +292,13 @@ fun GamesScreen(vm: AppViewModel, peer: Peer) {
         }
     }
 
-    Scenery(SolidColor(Nuit.copy(alpha = .55f))) { wide, _ ->
+    Scenery(SolidColor(Nuit.copy(alpha = .55f))) { wide, height ->
         // « Jouer » reste toujours visible, le reste défile au-dessus.
         if (wide) Row(Modifier.fillMaxSize().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 12.dp), Arrangement.spacedBy(10.dp)) {
                 header()
-                tiles()
+                // Les neuf jeux tiennent sous l'en-tête, sans défiler, dès que l'écran le permet.
+                tiles(((height - 100.dp) / 3).coerceIn(82.dp, 112.dp))
             }
             Column(Modifier.weight(1f).fillMaxHeight().padding(vertical = 12.dp), Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { Options(vm, game) }
@@ -304,7 +307,7 @@ fun GamesScreen(vm: AppViewModel, peer: Peer) {
         } else Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 14.dp), Arrangement.spacedBy(12.dp)) {
             header()
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 6.dp), Arrangement.spacedBy(12.dp)) {
-                tiles()
+                tiles(112.dp)
                 Options(vm, game)
             }
             actions()
@@ -335,17 +338,25 @@ private fun thumbnailOf(gameId: String) = when (gameId) {
 }
 
 @Composable
-private fun GameTile(g: GameDef, chosen: Boolean, ongoing: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun GameTile(g: GameDef, chosen: Boolean, ongoing: Boolean, height: Dp, modifier: Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Box(
-        modifier.height(112.dp).slab(Color(0xFF1C6BE0), Color(0xFF0B3C94), if (chosen) Tone.OR.edge else Color(0xFF06245C), Color.Transparent, 20.dp, 4.dp)
+        modifier.height(height).slab(Color(0xFF1C6BE0), Color(0xFF0B3C94), if (chosen) Tone.OR.edge else Color(0xFF06245C), Color.Transparent, 20.dp, 4.dp)
             .clip(shape).clickable(role = Role.RadioButton, onClick = onClick),
     ) {
         Image(painterResource(thumbnailOf(g.id)), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        Box(Modifier.align(Alignment.TopCenter).padding(top = 9.dp).size(82.dp, 72.dp), contentAlignment = Alignment.Center) { Pieces(g) }
+        val scale = height.value / 112
+        Box(
+            Modifier.align(Alignment.TopCenter).padding(top = 9.dp * scale).size(82.dp, 72.dp).graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = TransformOrigin(.5f, 0f)
+            },
+            contentAlignment = Alignment.Center,
+        ) { Pieces(g) }
         Text(
             g.name,
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE604183C), Color(0xF204183C)))).padding(top = 14.dp, bottom = 7.dp),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE604183C), Color(0xF204183C)))).padding(top = 14.dp * scale, bottom = 7.dp * scale),
             style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
         )
         if (ongoing) Tag("En cours", Palette.OrClair, Modifier.align(Alignment.TopEnd).padding(5.dp))

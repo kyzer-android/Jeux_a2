@@ -137,6 +137,8 @@ class HostSession(
     private fun beat() {
         val link = guest ?: return
         link.send(JSONObject().put("t", "beat"))
+        // Le Wi-Fi ne transmet plus que dans un sens, ou plus rien : on repasse par le serveur sans attendre l'invité.
+        if (link is LineConnection && detour != null && silence() > Protocol.DIRECT_QUIET_MS) return link.close()
         if (!quiet && silence() > Protocol.QUIET_MS) {
             quiet = true
             publish()

@@ -104,6 +104,8 @@ def reseau():
     for z in (A,B): z.p.kill(); z.ecoute()
     ip=re.findall(r"inet (10\.0\.2\.\d+)/",A.sh("ip addr")); print("adresses",ip)
     print(sh("adb -s emulator-5554 forward tcp:5790 tcp:47800; adb -s emulator-5556 forward tcp:47801 tcp:47801; adb -s emulator-5556 reverse tcp:47800 tcp:5790"))
+    print("adresse de B",re.findall(r"inet (10\.0\.2\.\d+)/",B.sh("ip addr")))
+    for i in set(ip): print(A.sh(f"iptables -t nat -A OUTPUT -p tcp -d {i} --dport 47801 -j DNAT --to-destination 10.0.2.2:47801"))
     for i in set(ip): print(B.sh(f"iptables -t nat -A OUTPUT -p tcp -d {i} --dport 47800 -j DNAT --to-destination 10.0.2.2:5790"))
 
 def coups(k,tels=(A,B)):
@@ -143,12 +145,14 @@ def micro():
     A.tap("Parler avec l'autre joueur"); B.find("Mathieu veut te parler"); B.shot("micro-demande"); A.shot("micro-attente"); B.tap("Refuser",exact=True); A.find("ne veut pas parler"); A.tap("OK",exact=True)
 def serveur_coupe():
     serveur(False); time.sleep(2); coups(3); assert B.chemin[-1]=="direct"; A.tap("Parler avec l'autre joueur"); A.find("Le micro passe par le serveur"); A.shot("micro-sans-serveur"); A.tap("OK",exact=True); coups(1)
+def sens(quand,z=None):
+    z=z or A; print("   sens",quand,z.sh("settings get system user_rotation; settings get system accelerometer_rotation; dumpsys window displays | grep -iE 'mUserRotation|mCurrentAppOrientation|mLastOrientation|mRotation=|mSensorRotation|OrientationSource'; dumpsys activity activities | grep -iE 'requestedOrientation|mOrientation' | head"),flush=True)
 def quitter():
     global pions; time.sleep(1); pions=A.last["scores"],A.last["move"]
-    A.sh("input keyevent 4"); A.find("gardée sur"); A.tap("Quitter",exact=True); A.find("Othello en cours"); A.shot("accueil-en-cours"); B.find("a quitté la table"); B.shot("partie-fermee"); B.tap("Retour",exact=True); B.find("Avec qui tu joues")
+    A.sh("input keyevent 4"); A.find("gardée sur"); A.tap("Quitter",exact=True); A.find("Othello en cours"); sens("apres Quitter"); A.shot("accueil-en-cours"); B.find("a quitté la table"); B.shot("partie-fermee"); B.tap("Retour",exact=True); B.find("Avec qui tu joues"); sens("B",B)
 def sans_serveur():
     for z in (A,B): z.find("Pas de connexion au serveur",wait=40)
-    A.find("Injoignable"); A.shot("sans-serveur"); A.tap("Réglages",exact=True); A.field("Adresse de l'autre téléphone","10.0.2.2"); A.tap("Chercher",exact=True); A.find("Sur ton Wi-Fi",wait=40); A.shot("trouve-sur-wifi")
+    A.find("Sur ton Wi-Fi",wait=40); B.find("Sur ton Wi-Fi",wait=40); A.shot("trouve-sur-wifi")
     A.tap("Shirley"); A.find("Reprendre"); A.shot("reprendre"); A.last=B.last=None; A.tap("Reprendre",exact=True); B.find("Mathieu t'invite"); B.tap("Jouer",exact=True)
     for z in (A,B): z.wait(lambda v:v["game"]=="othello",30)
     print("   avant",pions,"apres",(A.last["scores"],A.last["move"])); coups(2); A.shot("partie-wifi-seul"); A.sh("input keyevent 4"); A.tap("Quitter",exact=True); A.find("Avec qui tu joues"); B.tap("Retour",exact=True)

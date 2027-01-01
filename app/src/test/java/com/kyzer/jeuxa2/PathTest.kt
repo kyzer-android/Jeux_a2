@@ -34,6 +34,9 @@ class PathTest {
     private class Wifi {
         @Volatile var on = true
         @Volatile var mute = false
+
+        /** Seul le sens de l'invité vers l'hôte est coupé. */
+        @Volatile var deaf = false
         private val open = CopyOnWriteArrayList<Socket>()
         private val door = ServerSocket(0)
         @Volatile private var goal: SocketAddress? = null
@@ -45,19 +48,19 @@ class PathTest {
                     val b = Socket()
                     try { b.connect(goal) } catch (_: java.io.IOException) { a.close(); continue }
                     open += a; open += b
-                    daemon { pump(a, b) }
-                    daemon { pump(b, a) }
+                    daemon { pump(a, b) { mute || deaf } }
+                    daemon { pump(b, a) { mute } }
                 }
             }
         }
 
-        private fun pump(from: Socket, to: Socket) {
+        private fun pump(from: Socket, to: Socket, lose: () -> Boolean) {
             try {
                 val buffer = ByteArray(8192)
                 while (true) {
                     val n = from.getInputStream().read(buffer)
                     if (n < 0) break
-                    if (!mute) to.getOutputStream().write(buffer, 0, n)
+                    if (!lose()) to.getOutputStream().write(buffer, 0, n)
                 }
             } catch (_: java.io.IOException) {
             }
@@ -190,18 +193,20 @@ class PathTest {
     }
 
     @Test fun `un Wi-Fi qui ne transmet plus rien ne bloque pas la partie`() {
-        val wifi = Wifi()
-        val t = Table(wifi, turnMs = 60_000)
-        t.waitFor("direct") { t.linked && t.guest.isDirect }
-        t.turn()
-        wifi.mute = true
-        t.waitFor("retour au serveur", 6_000) { !t.guest.isDirect }
-        wifi.on = false
-        t.waitFor("lie") { t.linked }
-        repeat(3) { t.turn() }
-        // Personne ne doit avoir vu l'autre « déconnecté ».
-        assertEquals(emptyList<String>(), t.drops.toList())
-        t.stop()
+        for (oneWay in listOf(false, true)) {
+            val wifi = Wifi()
+            val t = Table(wifi)
+            t.waitFor("direct") { t.linked && t.guest.isDirect }
+            t.turn()
+            if (oneWay) wifi.deaf = true else wifi.mute = true
+            t.waitFor("retour au serveur, un seul sens : $oneWay", 4_500) { !t.guest.isDirect }
+            wifi.on = false
+            t.waitFor("lie") { t.linked }
+            repeat(3) { t.turn() }
+            // Personne ne doit avoir vu l'autre « déconnecté ».
+            assertEquals(emptyList<String>(), t.drops.toList())
+            t.stop()
+        }
     }
 
     @Test fun `a cette adresse, un autre telephone joue une autre partie`() {
