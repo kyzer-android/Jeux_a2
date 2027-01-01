@@ -91,3 +91,24 @@ Mathieu ["Shirley n'a pas répondu à ta demande d'appel.", 'OK']
 capture 17 ECHEC-micro Shirley
 Shirley ['noir', 'blanc', 'blanc', 'blanc', 'blanc', 'blanc', 'noir', 'noir', 'noir', 'noir', 'blanc', 'noir', 'noir', 'blanc', 'noir', 'blanc', 'Temps restant : 10 secondes', '9', 'Mathieu', 'noir', '7', 'pions', 'joue les noirs', 'Toi', 'blanc', '7', 'pions', 'joue les blancs', 'Au tour de Mathieu', 'Temps écoulé. Tu as retourné 2 pions', 'Menu', "Parler avec l'autre joueur"]
 
+== serveur-coupe
+   coup de Shirley 44
+Traceback (most recent call last):
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 67, in etape
+    try: f(); print("   ok",round(time.time()-t),"s",flush=True)
+         ~^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 147, in serveur_coupe
+    serveur(False); time.sleep(2); coups(3); assert B.chemin[-1]=="direct"; A.tap("Parler avec l'autre joueur"); A.find("Le micro passe par le serveur"); A.shot("micro-sans-serveur"); A.tap("OK",exact=True); coups(1)
+                                   ~~~~~^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 121, in coups
+    z.wait(lambda q:q["move"]!=m,5)
+    ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 53, in wait
+    raise AssertionError(f"{s.nom} : la table attendue n'est pas venue ; derniere : {str(s.last)[:400]}")
+AssertionError: Mathieu : la table attendue n'est pas venue ; derniere : {'game': 'othello', 'move': 13, 'turn': 13, 'hand': 1, 'stage': 'PLAY', 'mine': True, 'dealt': True, 'sent': False, 'ids': [], 'prompt': 'Choisis une case', 'scores': [0, 0], 'end': False, 'acts': [], 'tap': {'p9': '318,98', 'p19': '401,136', 'p25': '316,175', 'p37': '485,214', 'p41': '314,255', 'p43': '400,255', 'p49': '313,296', 'p52': '443,296', 'p58': '355,338'}, 'main': [], 'draft': [], 'free
+capture 18 ECHEC-serveur-coupe Mathieu
+Mathieu ["Shirley n'a pas répondu à ta demande d'appel.", 'OK']
+
+capture 19 ECHEC-serveur-coupe Shirley
+Shirley ['noir', 'blanc', 'blanc', 'blanc', 'blanc', 'blanc', 'noir', 'noir', 'noir', 'noir', 'blanc', 'blanc', 'noir', 'noir', 'blanc', 'noir', 'blanc', 'noir', 'Temps restant : 11 secondes', '10', 'Mathieu', 'noir', '8', 'pions', 'joue les noirs', 'Toi', 'blanc', '8', 'pions', 'joue les blancs', 'Au tour de Mathieu', 'Tu as retourné 1 pion', 'Menu', "Parler avec l'autre joueur"]
+
