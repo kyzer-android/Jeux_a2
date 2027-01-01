@@ -1,37 +1,43 @@
-b'Performing Streamed Install\nSuccess\n'
-capture 1 choix-portrait
-capture 2 choix-paysage
-== phase-10
-capture 3 phase-10-debut
-RANGE phase-10 [15, 28, 78, 90, 21, 22, 46, 94, 100, 101] -> [28, 78, 90, 15, 21, 22, 46, 94, 100, 101]
-capture 4 phase-10-range
-capture 5 phase-10-casier1
-retour en main : place 5
-capture 6 phase-10-casiers1
-capture 7 phase-10-coup3
-RATE ("la carte piochee n'est pas a la place 2", [33], [5, 33])
-capture 8 phase-10-rate1
-RATE phase-10 : le coup {'t': 'discard', 'c': 33} (touche) n'a rien fait. Choix [], Défausse une carte
-capture 9 phase-10-rate2
-capture 10 phase-10-fin1
-manche 2 scores [1, 1]
-capture 11 phase-10-casiers2
-RATE ("la carte piochee n'est pas a la place 2", [26], [15, 26])
-capture 12 phase-10-rate3
-RATE ("la carte piochee n'est pas a la place 2", [53], [26, 53])
-capture 13 phase-10-rate4
-Traceback (most recent call last):
-  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e8.py", line 284, in <module>
-    try: partie(nom,titre,but,d,(3,))
-         ~~~~~~^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e8.py", line 187, in partie
-    try: joue(J,v); coups+=1
-         ~~~~^^^^^
-  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e8.py", line 114, in joue
-    assert ok,("la carte piochee n'est pas a la place 2",nouvelle,J.last["main"])
-           ^^
-AssertionError: ("la carte piochee n'est pas a la place 2", [53], [26, 53])
-capture 14 ECHEC-phase-10
+Stopping Daemon(s)
+1 Daemon stopped
+Mem:           15983        8548         295          50        7534        7434
+Loading local repository...                                                     
+[=========                              ] 25% Loading local repository...       
+Auto-selecting single ABI x86_64
+deux.avd
+deux.ini
+test.avd
+test.ini
 
-gestes : {'phase-10': {'pioche glissee': 13, 'casiers': 2, 'glisse': 21, 'touche': 13}, 'retour': 1}
-ECHECS : ['phase-10']
+second pret
+Mathieu b'Performing Streamed Install\nSuccess\n'
+Shirley b'Performing Streamed Install\nSuccess\n'
+b'restarting adbd as root\n'
+b'restarting adbd as root\n'
+adresses ['10.0.2.15', '10.0.2.16']
+5790
+47801
+47800
+
+
+
+== profil
+capture 1 INTROUVABLE Mathieu
+["Pixel Launcher isn't responding", 'Close app', 'Wait']
+Traceback (most recent call last):
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 67, in etape
+    try: f(); print("   ok",round(time.time()-t),"s",flush=True)
+         ~^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 125, in profil
+    z.find("Crée ton joueur",wait=90); z.field("Ton prénom",z.nom); z.tap(z.avatar,exact=True); z.tap("C'est parti"); z.find("Avec qui tu joues"); z.find("Robi"); z.find("mot de passe du serveur")
+    ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 39, in find
+    s.shot("INTROUVABLE"); print(s.textes()); raise AssertionError(f"{s.nom} : introuvable : {t}")
+                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Mathieu : introuvable : Crée ton joueur
+capture 2 ECHEC-profil Mathieu
+Mathieu ["Pixel Launcher isn't responding", 'Close app', 'Wait']
+
+capture 3 ECHEC-profil Shirley
+Shirley ['Crée ton joueur', 'Ton prénom', 'Ton avatar', 'renard', 'hibou', 'chat', 'panda', 'lapin', 'ours', 'grenouille', 'koala', "C'est parti"]
+
