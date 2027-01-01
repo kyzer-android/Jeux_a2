@@ -173,3 +173,26 @@ Mathieu ['Partie fermée', "Shirley a quitté la table. Tu pourras reprendre la 
 capture 28 ECHEC-retour-serveur Shirley
 Shirley ['Partie fermée', "Mathieu a quitté la table. S'il la reprend, il t'invitera à nouveau.", 'Retour']
 
+== robi
+capture 29 INTROUVABLE Mathieu
+['Partie fermée', "Shirley a quitté la table. Tu pourras reprendre la partie en l'invitant à nouveau.", 'Retour']
+Traceback (most recent call last):
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 67, in etape
+    try: f(); print("   ok",round(time.time()-t),"s",flush=True)
+         ~^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 164, in robi
+    A.tap("Robi"); A.find("Toujours prêt"); A.tap("Othello",exact=True); A.last=None; A.tap("Jouer",exact=True); A.wait(lambda v:v["game"]=="othello",30); coups(2,(A,)); assert not A.seek("Parler avec"); A.shot("robi"); A.sh("input keyevent 4"); A.find("en touchant Robi"); A.tap("Quitter",exact=True); A.find("Othello en cours"); A.shot("accueil-robi"); A.tap("Robi"); A.find("Reprendre"); A.tap("Retour",exact=True)
+    ~~~~~^^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 41, in tap
+    def tap(s,t,**k): b=s.find(t,**k); s.sh(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}"); time.sleep(.7)
+                        ~~~~~~^^^^^^^
+  File "/home/runner/work/Jeux_a2/Jeux_a2/essai/e2e9.py", line 40, in find
+    s.shot("INTROUVABLE"); print(s.textes()); raise AssertionError(f"{s.nom} : introuvable : {t}")
+                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Mathieu : introuvable : Robi
+capture 30 ECHEC-robi Mathieu
+Mathieu ['Partie fermée', "Shirley a quitté la table. Tu pourras reprendre la partie en l'invitant à nouveau.", 'Retour']
+
+capture 31 ECHEC-robi Shirley
+Shirley ['Partie fermée', "Mathieu a quitté la table. S'il la reprend, il t'invitera à nouveau.", 'Retour']
+
