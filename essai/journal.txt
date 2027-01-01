@@ -112,3 +112,16 @@ capture 29 partie-fermee Shirley
    meme partie f6d82899 rev 17 places ['a944', 'a256'] en cours
    meme partie f6d82899 rev 17 places ['a944', 'a256'] en cours
    ok 103 s
+== serveur-coupe
+capture 30 invitation-reprise Shirley
+    Shirley chemin direct
+   coup de Mathieu 53
+   meme partie f6d82899 rev 18 places ['a944', 'a256'] en cours
+   coup de Shirley 39
+   coup de Mathieu 52
+   meme partie f6d82899 rev 20 places ['a944', 'a256'] en cours
+   coup de Shirley 59
+   meme partie f6d82899 rev 21 places ['a944', 'a256'] en cours
+    Shirley chemin serveur
+capture 31 depart-sans-table Shirley
+   ok 51 s
