@@ -13,12 +13,10 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -28,7 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -45,8 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -55,23 +50,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kyzer.jeuxa2.AppViewModel
 import com.kyzer.jeuxa2.BuildConfig
 import com.kyzer.jeuxa2.R
-import com.kyzer.jeuxa2.Screen
 import com.kyzer.jeuxa2.core.Catalogue
-import com.kyzer.jeuxa2.core.GameDef
-import com.kyzer.jeuxa2.ginrami.COEUR
-import com.kyzer.jeuxa2.ginrami.PIQUE
 import com.kyzer.jeuxa2.ramicube.BLEU
-import com.kyzer.jeuxa2.ramicube.ROUGE
-import com.kyzer.jeuxa2.ramicube.RamicubeDef
 import com.kyzer.jeuxa2.net.Lan
-import com.kyzer.jeuxa2.net.OnlineState
-import com.kyzer.jeuxa2.net.Peer
-import com.kyzer.jeuxa2.scene.Tables
 import java.text.DateFormat
 import java.util.Date
 
@@ -79,7 +64,7 @@ import java.util.Date
 
 /** Le décor de l'accueil existe en deux cadrages, un par sens du téléphone. */
 @Composable
-private fun welcomeDecor() =
+fun welcomeDecor() =
     if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) R.drawable.accueil_large else R.drawable.accueil
 
 /** Page de menu : une colonne en portrait, deux en paysage si [side] est fourni. */
@@ -173,21 +158,20 @@ fun ProfileScreen(vm: AppViewModel, first: Boolean) {
     }
 }
 
-// ---------------------------------------------------------------- Accueil
+// ---------------------------------------------------------------- Dernières parties
 
 @Composable
-fun HomeScreen(vm: AppViewModel) {
-    val name by vm.playerName.collectAsState()
-    val avatar by vm.avatar.collectAsState()
+fun HistoryScreen(vm: AppViewModel) {
     val history by vm.history.collectAsState()
-    Page(side = if (history.isEmpty()) null else ({
+    Page {
         Panel {
-            Heading("Dernières parties")
+            Title("Dernières parties", vm::home)
+            if (history.isEmpty()) Text("Tes parties terminées contre un autre joueur s'afficheront ici.")
             history.groupBy { it.opponent }.forEach { (opponent, games) ->
                 val wins = games.count { it.me > it.opp }
                 Text("Contre $opponent : $wins gagnées, ${games.size - wins} perdues", color = Palette.OrClair)
             }
-            history.take(6).forEach { f ->
+            history.take(20).forEach { f ->
                 HorizontalDivider(color = Palette.Bord)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -201,229 +185,42 @@ fun HomeScreen(vm: AppViewModel) {
                 }
             }
         }
-    })) {
-        Panel {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Jeux à 2", style = MaterialTheme.typography.displaySmall)
-                Row(
-                    Modifier.clip(RoundedCornerShape(30.dp)).background(Color(0x40000000))
-                        .clickable(onClickLabel = "Modifier mon joueur", onClick = vm::editProfile).padding(5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AvatarImage(avatar, 46.dp)
-                    Text(name, Modifier.widthIn(max = 120.dp).padding(end = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.ExtraBold)
-                }
-            }
-            val wide = Modifier.fillMaxWidth()
-            GameButton("Jouer en local", wide, detail = "Avec un téléphone sur le même Wi-Fi", minHeight = 72.dp) { vm.open(Screen.Local) }
-            GameButton("Jouer en ligne", wide, Tone.ROUGE, "Chacun chez soi, par internet", minHeight = 72.dp) { vm.open(Screen.Online) }
-            GameButton("Contre le bot", wide, Tone.BLEU, "Pour s'entraîner seul", minHeight = 72.dp) { vm.open(Screen.Solo) }
-            Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, color = Palette.Discret)
-        }
     }
 }
 
-// ---------------------------------------------------------------- Choix du jeu
+// ---------------------------------------------------------------- Réglages
 
 @Composable
-private fun GamePicker(vm: AppViewModel) {
-    val selected by vm.game.collectAsState()
-    val seconds by vm.turnSeconds.collectAsState()
-    val target by vm.target.collectAsState()
-    for (line in Catalogue.games.chunked(3)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        line.forEach { g -> GameTile(g, chosen = g == selected, Modifier.weight(1f)) { vm.game.value = g } }
-        repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
-    }
-    Text(selected.tagline, style = MaterialTheme.typography.bodyMedium, color = Palette.Discret)
-    val goal = target.takeIf { it in selected.targets } ?: selected.defaultTarget
-    Choice("Partie en", selected.targets.map { it to selected.targetName(it).removeSuffix(" points") }, goal, selected.targetName(goal), vm::setTarget)
-    Choice(
-        "Temps par tour", selected.turnChoices.map { it to if (it == 0) "Sans limite" else "$it s" },
-        seconds.takeIf { it in selected.turnChoices } ?: 60, null, vm::setTurnSeconds,
-    )
-}
-
-/** Des choix exclusifs, sur une ou deux rangées. [chosen] redit la valeur choisie à côté du titre. */
-@Composable
-private fun Choice(title: String, options: List<Pair<Int, String>>, value: Int, chosen: String?, onPick: (Int) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, fontWeight = FontWeight.ExtraBold)
-        chosen?.let { Text(it, fontWeight = FontWeight.ExtraBold, color = Palette.OrClair) }
-    }
-    for (line in options.chunked(if (options.size > 4) 3 else 4)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        line.forEach { (option, label) ->
-            val on = option == value
-            Box(
-                Modifier.weight(if (label.length > 6) 1.5f else 1f).heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
-                    .background(if (on) Palette.Or else Color(0x33000000)).clickable(role = Role.RadioButton) { onPick(option) },
-                contentAlignment = Alignment.Center,
-            ) { Text(label, color = if (on) Palette.Encre else Color.White, fontWeight = FontWeight.ExtraBold, maxLines = 1) }
-        }
-    }
-}
-
-@Composable
-private fun GameTile(g: GameDef, chosen: Boolean, modifier: Modifier, onClick: () -> Unit) = Column(
-    modifier.clip(RoundedCornerShape(18.dp))
-        .background(Brush.linearGradient(listOf(Color(0xFF1C6BE0), Color(0xFF0B3C94))))
-        .border(3.dp, if (chosen) Palette.Or else Color.Transparent, RoundedCornerShape(18.dp))
-        .clickable(role = Role.RadioButton, onClick = onClick).padding(horizontal = 4.dp, vertical = 10.dp),
-    verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally,
-) {
-    val layout = Tables.find(g.id)
-    Box(Modifier.size(82.dp, 72.dp), contentAlignment = Alignment.Center) {
-        if (layout != null) GameIcon(layout, 72f) else Box(Modifier.size(82.dp, 72.dp)) {
-            if (g == RamicubeDef) {
-                // Un 7 rouge, un 7 bleu et un joker.
-                TileFace(ROUGE * 13 + 6, Modifier.offset(0.dp, 8.dp).size(32.dp, 42.dp).rotate(-10f))
-                TileFace(BLEU * 13 + 6, Modifier.offset(25.dp, 14.dp).size(32.dp, 42.dp))
-                TileFace(104, Modifier.offset(50.dp, 9.dp).size(32.dp, 42.dp).rotate(9f))
-            } else {
-                CardFace(PIQUE * 13 + 10, Modifier.offset(6.dp, 5.dp).size(44.dp, 62.dp).rotate(-10f))
-                CardFace(COEUR * 13 + 11, Modifier.offset(32.dp, 5.dp).size(44.dp, 62.dp).rotate(8f))
-            }
-        }
-    }
-    Text(g.name, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
-}
-
-@Composable
-private fun RulesPanel(vm: AppViewModel) {
-    val game by vm.game.collectAsState()
-    var open by rememberSaveable { mutableStateOf(false) }
-    Panel {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Heading("Règles")
-            TextButton({ open = !open }) { Text(if (open) "Masquer" else "Afficher") }
-        }
-        if (open) Rules(game)
-    }
-}
-
-@Composable
-fun Rules(game: GameDef) = game.rules.forEach { (title, text) ->
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, fontWeight = FontWeight.ExtraBold, color = Palette.OrClair)
-        Text(text, style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-@Composable
-fun SoloScreen(vm: AppViewModel) = Page(side = { RulesPanel(vm) }) {
-    Panel {
-        Title("Contre le bot", vm::home)
-        GamePicker(vm)
-        GameButton("Jouer", Modifier.fillMaxWidth(), onClick = vm::solo)
-    }
-}
-
-// ---------------------------------------------------------------- Joueurs à inviter
-
-@Composable
-private fun PlayerRow(vm: AppViewModel, p: Peer, status: String, enabled: Boolean, invite: (resume: Boolean) -> Unit) {
-    val saved by vm.resumable.collectAsState()
-    val game by vm.game.collectAsState()
-    val resume = saved?.let { it.opponentId == p.id && it.gameId == game.id } == true
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0x33000000)).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            AvatarImage(p.avatar, 52.dp)
-            Column(Modifier.weight(1f)) {
-                Text(p.name, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(status, style = MaterialTheme.typography.bodyMedium, color = Palette.Discret)
-            }
-            if (!resume) GameButton("Inviter", enabled = enabled) { invite(false) }
-        }
-        if (resume) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GameButton("Reprendre", Modifier.weight(1f), enabled = enabled) { invite(true) }
-                GameButton("Nouvelle", Modifier.weight(1f), Tone.BLEU, enabled = enabled) { invite(false) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Searching(text: String) = Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
-    Text(text)
-}
-
-@Composable
-fun LocalScreen(vm: AppViewModel) {
-    val players by vm.lanPlayers.collectAsState()
-    var manual by rememberSaveable { mutableStateOf(false) }
+fun SettingsScreen(vm: AppViewModel) {
+    val known = vm.hasPassword
+    var url by rememberSaveable { mutableStateOf(vm.serverUrl) }
+    var password by rememberSaveable { mutableStateOf("") }
     var address by rememberSaveable { mutableStateOf("") }
     Page(side = {
-        Panel { Heading("À quoi jouer ?"); GamePicker(vm) }
-        RulesPanel(vm)
+        Panel {
+            Heading("Sans connexion au serveur")
+            Text("L'app cherche toute seule les joueurs du même Wi-Fi ou partage de connexion. Si l'autre n'apparaît pas à l'accueil, entre l'adresse affichée ici sur son téléphone.")
+            val ip = remember { Lan.localIp() }
+            Text(
+                if (ip == null) "Ce téléphone n'est connecté à aucun Wi-Fi." else "Adresse de ce téléphone : $ip",
+                color = if (ip == null) Palette.Alerte else Palette.OrClair,
+            )
+            Input(address, { address = it }, "Adresse de l'autre téléphone", KeyboardType.Uri)
+            GameButton("Chercher", Modifier.fillMaxWidth(), Tone.BLEU, enabled = address.isNotBlank()) { vm.findByAddress(address) }
+        }
     }) {
         Panel {
-            Title("Jouer en local", vm::home)
-            if (players.isEmpty()) Searching("Recherche… Ouvre l'app sur l'autre téléphone, sur le même Wi-Fi ou en partage de connexion.")
-            players.forEach { p -> PlayerRow(vm, p.peer, "À côté de toi", enabled = true) { vm.invite(p, it) } }
-            TextButton({ manual = !manual }) { Text("Il n'apparaît pas ?") }
-            if (manual) {
-                val ip = remember { Lan.localIp() }
-                Text(
-                    if (ip == null) "Ce téléphone n'est connecté à aucun Wi-Fi." else "Adresse de ce téléphone : $ip",
-                    color = if (ip == null) Palette.Alerte else Palette.OrClair,
-                )
-                Input(address, { address = it }, "Adresse de l'autre téléphone", KeyboardType.Uri)
-                GameButton("Chercher", Modifier.fillMaxWidth(), Tone.BLEU, enabled = address.isNotBlank()) { vm.findByAddress(address) }
-            }
-        }
-    }
-}
-
-@Composable
-fun OnlineScreen(vm: AppViewModel) {
-    val state by vm.online.state.collectAsState()
-    val players by vm.online.players.collectAsState()
-    AskNotifications()
-    Page(side = {
-        Panel { Heading("À quoi jouer ?"); GamePicker(vm) }
-        RulesPanel(vm)
-    }) {
-        Panel {
-            Title("Jouer en ligne", vm::home)
-            when (val s = state) {
-                OnlineState.Off, OnlineState.Connecting -> Searching("Connexion au serveur…")
-                is OnlineState.Refused -> Text(s.why, color = Palette.Alerte)
-                is OnlineState.Connected -> {
-                    if (players.isEmpty()) Text("Personne pour l'instant. L'autre joueur apparaîtra ici après sa première connexion.")
-                    players.forEach { p ->
-                        val status = when {
-                            p.playing -> "En partie"
-                            p.online -> "Connecté"
-                            p.reachable -> "App fermée : il recevra une alerte"
-                            else -> "App fermée"
-                        }
-                        PlayerRow(vm, p.peer, status, enabled = !p.playing && (p.online || p.reachable)) { vm.invite(p, it) }
-                    }
-                }
-            }
-            TextButton({ vm.open(Screen.OnlineSetup) }) { Text("Réglages du serveur") }
-        }
-    }
-}
-
-@Composable
-fun OnlineSetupScreen(vm: AppViewModel) {
-    var address by rememberSaveable { mutableStateOf(vm.serverUrl) }
-    var password by rememberSaveable { mutableStateOf("") }
-    Page {
-        Panel {
-            Title("Jouer en ligne", vm::home)
-            Text("Entre le mot de passe du serveur. C'est le même pour tous les joueurs, et il n'est demandé qu'une fois.")
+            Title("Réglages", vm::home)
+            GameButton("Modifier mon joueur", Modifier.fillMaxWidth(), Tone.BLEU, onClick = vm::editProfile)
+            Heading("Serveur")
+            Text(
+                if (known) "Le mot de passe est enregistré. Entre-le à nouveau seulement s'il a changé."
+                else "Entre le mot de passe du serveur. C'est le même pour tous les joueurs, et il n'est demandé qu'une fois.",
+            )
             Input(password, { password = it }, "Mot de passe", KeyboardType.Password, secret = true)
-            Input(address, { address = it }, "Adresse du serveur", KeyboardType.Uri)
-            Spacer(Modifier.size(2.dp))
-            GameButton("Se connecter", Modifier.fillMaxWidth(), enabled = password.isNotBlank() && address.isNotBlank()) {
-                vm.saveServer(address, password)
-            }
+            Input(url, { url = it }, "Adresse du serveur", KeyboardType.Uri)
+            GameButton("Se connecter", Modifier.fillMaxWidth(), enabled = password.isNotBlank() && url.isNotBlank()) { vm.saveServer(url, password) }
+            Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, color = Palette.Discret)
         }
     }
 }

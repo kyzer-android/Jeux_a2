@@ -1,5 +1,6 @@
 package com.kyzer.jeuxa2
 
+import org.json.JSONArray
 import com.kyzer.jeuxa2.core.Catalogue
 import com.kyzer.jeuxa2.scene.CARD_W
 import com.kyzer.jeuxa2.scene.Camera
@@ -112,5 +113,24 @@ class TablesTest {
             assertTrue("$world : $p au lieu de $screen", abs(p.x - screen.first) < 1.2f && abs(p.y - screen.second) < 1.2f)
         }
         assertEquals(null, Tables.find("gin-rami"))
+    }
+
+    @Test fun `backgammon, une couleur par joueur et deux des pour un double`() {
+        val game = Catalogue.games.first { it.id == "backgammon" }.create(5)
+        fun colors(player: Int) = Tables.find("backgammon")!!.table(game.viewFor(player), Pick(), "Charlie").sprites
+            .filter { it.key.startsWith("m") }.associate { it.key to it.look }
+        val mine = colors(0)
+        assertTrue("les deux ecrans montrent les memes couleurs", mine.isNotEmpty() && mine == colors(1))
+        assertTrue("une couleur par joueur", (0..1).map { p -> mine.filterKeys { it.startsWith("m$p-") }.values.toSet() }.let { (a, b) -> a.size == 1 && b.size == 1 && a != b })
+        // Un double : deux des, utilises moitie par moitie.
+        val expected = listOf("..", "/.", "X.", "X/", "XX")
+        for (used in 0..4) {
+            val v = JSONObject(game.viewFor(0).toString()).put("turn", 0).put("step", "MOVE").put("rolled", JSONArray(listOf(3, 3))).put("left", JSONArray(List(4 - used) { 3 }))
+            val dice = Tables.find("backgammon")!!.table(v, Pick(), "Charlie").sprites.filter { it.key.startsWith("d") }.sortedBy { it.key }
+            assertTrue("$used coups", dice.joinToString("") { if (it.dim) "X" else if (it.half) "/" else "." } == expected[used])
+        }
+        val v = JSONObject(game.viewFor(0).toString()).put("turn", 0).put("step", "MOVE").put("rolled", JSONArray(listOf(3, 5))).put("left", JSONArray(listOf(5)))
+        val dice = Tables.find("backgammon")!!.table(v, Pick(), "Charlie").sprites.filter { it.key.startsWith("d") }.sortedBy { it.key }
+        assertTrue(dice.map { it.dim } == listOf(true, false) && dice.none { it.half })
     }
 }

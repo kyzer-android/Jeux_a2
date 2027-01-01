@@ -2,9 +2,11 @@
 
 App Android de jeux à deux, un téléphone chacun : gin rami, Ramicube, awalé, Othello, backgammon, Jaipur, Skip-Bo, Phase 10 et cribbage.
 
-- **En local** : les téléphones du même Wi-Fi qui ont l'app ouverte se voient tout seuls.
-- **En ligne** : par le serveur, avec une alerte si l'app de l'autre est fermée.
-- **Contre le bot** : pour s'entraîner seul.
+- **Avec quelqu'un** : on touche un joueur à l'accueil, puis un jeu. L'invitation passe par le serveur, avec une alerte si l'app de l'autre est fermée. Sur le même réseau local, la partie passe ensuite en direct d'un téléphone à l'autre ; sinon, ou si ce réseau lâche, elle passe par le serveur.
+- **Sans serveur** : les téléphones du même Wi-Fi qui ont l'app ouverte se voient tout seuls. L'appel audio n'est alors pas disponible.
+- **Contre Robi, le bot** : pour s'entraîner seul.
+
+Une partie quittée est gardée, une par joueur et par jeu, sur le téléphone de celui qui a invité.
 
 Celui qui invite tient la partie sur son téléphone ; il peut la reprendre plus tard avec le même joueur.
 
@@ -23,7 +25,7 @@ Celui qui invite tient la partie sur son téléphone ; il peut la reprendre plus
 3. Dans la stack, mettre dans `FIREBASE_CREDENTIALS_BASE64` la même clé de service que pour App-visio.
 4. Publier à nouveau.
 
-## 3. Appel audio pendant une partie en ligne (facultatif)
+## 3. Appel audio pendant une partie à deux (facultatif)
 
 Le jeu utilise le serveur LiveKit de one2one : rien à installer, aucun port à ouvrir. Dans la stack, renseigner
 `LIVEKIT_URL` (l'adresse https de one2one), `LK_API_KEY` et `LK_API_SECRET` (les mêmes valeurs que dans sa stack).
@@ -43,7 +45,7 @@ Elle ne prouve donc pas l'origine d'un APK : n'installer que ceux du serveur ou 
 | --- | --- |
 | `core/` | contrat `TwoPlayerGame`, catalogue, chrono, sauvegarde |
 | `net/` | réseau local, serveur, reprise après coupure |
-| `audio/` | appel audio pendant une partie en ligne |
+| `audio/` | appel audio pendant une partie à deux |
 | `maj/` | mise à jour obligatoire |
 | `ginrami/` | règles (barème dans `GinRules.kt`) et bot |
 | `ramicube/` | règles, arbitre, disposition de la table et bot |

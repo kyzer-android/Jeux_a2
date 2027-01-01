@@ -79,6 +79,8 @@ data class Sprite(
     /** Couleur du contour, ou 0. */
     val edge: Long = 0,
     val dim: Boolean = false,
+    /** À moitié utilisé : seule la moitié droite est estompée. */
+    val half: Boolean = false,
     val alpha: Float = 1f,
     /** Attente avant de bouger, en ms. */
     val delay: Int = 0,

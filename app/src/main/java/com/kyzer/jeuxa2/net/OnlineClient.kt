@@ -12,17 +12,6 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-sealed interface OnlineState {
-    data object Off : OnlineState
-    data object Connecting : OnlineState
-
-    /** [push] : le serveur sait alerter un téléphone dont l'app est fermée. */
-    data class Connected(val push: Boolean, /** Le serveur sait relier un appel audio. */ val voice: Boolean) : OnlineState
-    data class Refused(val why: String) : OnlineState
-}
-
-data class OnlinePlayer(val peer: Peer, val online: Boolean, val playing: Boolean, val reachable: Boolean)
-
 /**
  * Connexion au serveur, tenue tant qu'on la veut et rétablie toute seule.
  * Tous les événements arrivent sur le thread principal.

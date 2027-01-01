@@ -2,6 +2,25 @@
 
 La publication se lance à la main : onglet Actions, « Publier ».
 
+## Nouvel accueil, local et internet réunis
+
+- L'app s'ouvre sur les joueurs, avec Robi, le bot : on touche un joueur, puis un jeu
+- Plus de choix entre local et en ligne : l'invitation passe par le serveur, puis la partie passe en direct si les deux téléphones sont sur le même réseau. Si ce réseau lâche, elle continue par le serveur, sans coupure visible
+- Micro dans toutes les parties à deux ; il est gris si le serveur est injoignable
+- Serveur injoignable : l'app cherche toute seule les joueurs du Wi-Fi
+- Une partie à deux gardée par joueur et par jeu, au lieu d'une seule
+
+## Reprendre une partie contre le bot
+
+- La partie est enregistrée à chaque coup, une par jeu : on peut quitter, fermer l'app et la reprendre plus tard
+- « Reprendre » ou « Nouvelle » en touchant le bot
+
+## Batterie et backgammon
+
+- Téléphone verrouillé ou app quittée pendant une partie : contre le bot, le réseau se coupe tout de suite ; à deux, au bout de 2 minutes, ou 2 minutes après la fin de l'appel audio. La partie reprend au même point au retour
+- Backgammon : chaque joueur a sa couleur, la même sur les deux téléphones
+- Backgammon : un double montre deux dés, qui s'usent moitié par moitié
+
 ## La même main dans tous les jeux de cartes
 
 - Phase 10, Skip-Bo, cribbage et Jaipur utilisent la main du gin rami : on range ses cartes en les glissant, à tout moment, et elles restent où on les pose

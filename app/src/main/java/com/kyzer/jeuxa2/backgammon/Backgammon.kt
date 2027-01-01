@@ -292,7 +292,7 @@ val BackgammonDef = GameDef(
     tagline = "Rentre tes quinze pions, puis sors-les le premier",
     rules = listOf(
         "Le but" to "Amener tes 15 pions dans ton jan intérieur, en bas à droite, puis tous les sortir avant l'autre.",
-        "Avancer" to "Chaque dé fait avancer un pion, vers les petits numéros. Le même pion peut jouer les deux dés. Un double se joue quatre fois. " +
+        "Avancer" to "Chaque dé fait avancer un pion, vers les petits numéros. Le même pion peut jouer les deux dés. Un double se joue quatre fois : chaque dé sert deux fois. " +
             "Tu ne peux pas te poser où l'autre a au moins deux pions. Il faut jouer les deux dés si c'est possible ; si un seul passe, c'est le plus grand.",
         "Toucher" to "Un pion seul peut être touché : il part sur la barre, et doit rentrer dans le jan de l'autre avant tout autre coup.",
         "Sortir" to "Quand tes 15 pions sont dans ton jan, un dé sort le pion de la flèche du même numéro, ou le plus éloigné si le dé est trop grand.",

@@ -1,5 +1,6 @@
 package com.kyzer.jeuxa2
 
+import com.kyzer.jeuxa2.core.Catalogue
 import com.kyzer.jeuxa2.ginrami.GinBot
 import com.kyzer.jeuxa2.ginrami.GinRamiDef
 import com.kyzer.jeuxa2.net.GuestSession
@@ -12,6 +13,7 @@ import com.kyzer.jeuxa2.net.Peer
 import com.kyzer.jeuxa2.net.RelayGuestSession
 import com.kyzer.jeuxa2.net.SessionState
 import com.kyzer.jeuxa2.net.SoloSession
+import com.kyzer.jeuxa2.net.Standby
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -338,5 +340,172 @@ class SessionTest {
             val game = def.create(def.defaultTarget)
             assertTrue(def.id, game.awaited.isNotEmpty() && game.awaited.all { it in 0..1 })
         }
+    }
+
+    // ------------------------------------------------------------ Mise en veille
+
+    @Test fun `en veille, la partie locale se coupe et reprend, chez l'hote comme chez l'invite`() {
+        val host = host(turnMs = 60_000)
+        val guest = guest(host.port)
+        waitFor("debut") { h.up && g.up }
+        val hand = g.view!!.getJSONArray("hand").toString()
+        for ((name, side) in listOf("hote" to host, "invite" to guest)) {
+            side.setAsleep(true)
+            waitFor("veille $name") { !h.up && !g.up }
+            assertTrue("$name : le chrono attend", (h as SessionState.Playing).clock?.running != true)
+            // L'autre essaie de revenir : rien ne se rouvre pendant la veille.
+            Thread.sleep(3_500)
+            assertTrue("$name : encore en veille", !h.up && !g.up)
+            side.setAsleep(false)
+            waitFor("reveil $name") { h.up && g.up }
+            assertEquals(hand, g.view!!.getJSONArray("hand").toString())
+        }
+        // Les deux dorment, puis reviennent l'un apres l'autre.
+        host.setAsleep(true)
+        guest.setAsleep(true)
+        waitFor("double veille") { !h.up && !g.up }
+        guest.setAsleep(false)
+        host.setAsleep(false)
+        waitFor("double reveil") { h.up && g.up }
+        // Aller-retour immediat : une seule ecoute, toujours au meme endroit.
+        repeat(5) { host.setAsleep(true); host.setAsleep(false) }
+        waitFor("aller-retour, coupure") { !g.up }
+        waitFor("aller-retour, retour") { h.up && g.up }
+        val turn = h.view!!.getInt("turn")
+        (if (turn == 0) host else guest).act(JSONObject().put("t", "take"))
+        waitFor("coup apres reveil") { g.view!!.getString("phase") == "DISCARD" }
+        // Quitter en veille ne laisse rien ouvert.
+        val port = host.port
+        host.setAsleep(true)
+        host.stop()
+        guest.stop()
+        Thread.sleep(300)
+        java.net.ServerSocket(port).close()
+    }
+
+    @Test fun `en veille, la partie relayee reprend au meme point`() {
+        class Pipe(val to: (JSONObject) -> Unit) : Link {
+            override fun send(message: JSONObject) = to(JSONObject(message.toString()))
+            override fun sendAndClose(message: JSONObject) = send(message)
+            override fun close() = Unit
+        }
+        var up = true
+        lateinit var guest: RelayGuestSession
+        val host = HostSession(GinRamiDef, hostId, null, 60_000, 150, null, Peer("G", "Bob", ""), onState = { h = it }, onSave = { })
+        var toGuest = Pipe { if (up) guest.receive(it) }
+        guest = RelayGuestSession(guestId, Pipe { if (up) host.receive(toGuest, it) }) { g = it }
+        guest.peerOnline(true)
+        waitFor("debut") { h.up && g.up }
+        val hand = h.view!!.getJSONArray("hand").toString()
+        // Ce que fait l'app de l'hote : elle ferme sa connexion, le serveur previent l'invite.
+        host.setAsleep(true)
+        up = false
+        host.lost(toGuest)
+        guest.peerOnline(false)
+        waitFor("veille") { !h.up && !g.up }
+        host.setAsleep(false)
+        up = true
+        toGuest = Pipe { if (up) guest.receive(it) }
+        guest.peerOnline(true)
+        waitFor("reveil") { h.up && g.up }
+        assertEquals(hand, h.view!!.getJSONArray("hand").toString())
+        // Et chez l'invite.
+        guest.setAsleep(true)
+        host.lost(toGuest)
+        waitFor("veille invite") { !h.up && !g.up }
+        guest.setAsleep(false)
+        toGuest = Pipe { guest.receive(it) }
+        guest.peerOnline(true)
+        waitFor("reveil invite") { h.up && g.up }
+        host.stop()
+        guest.stop()
+    }
+
+    @Test fun `la veille attend deux minutes, et la fin de l'appel`() {
+        val waits = mutableListOf<() -> Unit>()
+        var log = ""
+        val s = Standby({ ms, block -> assertEquals(120_000L, ms); waits += block }, { log += "dort " }, { log += "revient " })
+        fun elapse() = waits.toList().also { waits.clear() }.forEach { it() }
+        // Retour avant la fin du delai : rien n'est coupe.
+        s.hide(); s.show(); elapse()
+        assertEquals("", log)
+        // Parti, revenu, reparti : l'ancien delai ne compte plus.
+        s.hide(); val old = waits.toList(); waits.clear(); s.show(); s.hide(); old.forEach { it() }
+        assertEquals("", log)
+        elapse()
+        assertEquals("dort ", log)
+        s.show()
+        assertEquals("dort revient ", log)
+        // Pendant un appel, rien ; le delai repart a la fin de l'appel.
+        log = ""
+        s.talk(true); s.hide(); elapse()
+        assertEquals("", log)
+        s.talk(false)
+        assertEquals(1, waits.size)
+        elapse()
+        assertEquals("dort ", log)
+        // Un appel commence juste apres le depart : le delai deja lance est annule.
+        s.show(); log = ""
+        s.hide(); s.talk(true); elapse()
+        assertEquals("", log)
+    }
+
+    // ------------------------------------------------------------ Partie contre le bot gardee
+
+    @Test fun `quitter puis reprendre contre le bot, dans tous les jeux`() {
+        for (def in Catalogue.games) {
+            val bot = def.bot ?: continue
+            val views = java.util.concurrent.LinkedBlockingQueue<JSONObject>()
+            var kept: JSONObject? = null
+            var saves = 0
+            fun open(saved: JSONObject?) = SoloSession(
+                def, bot, turnMs = 90_000, target = def.targets.min(), delayMs = 0, saved = saved,
+                onSave = { kept = it?.let { s -> JSONObject(s.toString()) }; saves++ },
+            ) { views += JSONObject((it as SessionState.Playing).view.toString()) }
+            /** Joue la main du joueur avec le bot, [moves] coups au plus. Vrai si la partie est finie. */
+            fun play(s: SoloSession, moves: Int): Boolean {
+                var left = moves
+                while (true) {
+                    val v = views.poll(20, java.util.concurrent.TimeUnit.SECONDS) ?: error("${def.id} : bloque")
+                    if (v.getString("phase") == "MATCH_OVER") return true
+                    if (views.isNotEmpty()) continue
+                    if (left-- == 0) return false
+                    bot.play(v)?.let(s::act) ?: left++
+                }
+            }
+            val first = open(null)
+            check(!play(first, 6)) { "${def.id} : deja fini" }
+            first.stop()
+            Thread.sleep(150)
+            val saved = kept ?: error("${def.id} : rien de garde")
+            assertEquals(def.id, saved.getString("game"))
+            views.clear()
+            // Reprise : exactement la meme partie, avec son temps par tour.
+            val expected = def.restore(JSONObject(saved.getJSONObject("state").toString())).viewFor(0)
+            val again = open(saved)
+            val shown = views.poll(10, java.util.concurrent.TimeUnit.SECONDS)!!
+            assertEquals(def.id, expected.toString(), shown.toString())
+            views.put(shown)
+            // Une partie menee au bout n'est plus a reprendre.
+            assertTrue(play(again, 100_000))
+            waitFor("${def.id} : fin") { kept == null }
+            again.stop()
+            assertTrue("${def.id} : gardee a chaque coup", saves > 6)
+        }
+    }
+
+    @Test fun `une sauvegarde illisible donne une nouvelle partie, et le reglage d'origine est garde`() {
+        var kept: JSONObject? = null
+        val broken = SoloSession(GinRamiDef, GinBot, turnMs = 30_000, saved = JSONObject("{\"state\":{\"x\":1}}"), onSave = { kept = it }) { h = it }
+        waitFor("nouvelle partie") { h.view != null && kept != null }
+        assertEquals(30_000L, (h as SessionState.Playing).clock!!.totalMs)
+        broken.stop()
+        val saved = JSONObject(kept.toString())
+        h = null
+        // Le temps par tour choisi entre-temps ne change pas la partie en cours.
+        val again = SoloSession(GinRamiDef, GinBot, turnMs = 60_000, saved = saved) { h = it }
+        waitFor("reprise") { h != null }
+        assertEquals(30_000L, (h as SessionState.Playing).clock!!.totalMs)
+        again.stop()
     }
 }

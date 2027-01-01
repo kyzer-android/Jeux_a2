@@ -3,6 +3,8 @@ package com.kyzer.jeuxa2.core
 import android.content.Context
 import android.util.AtomicFile
 import com.kyzer.jeuxa2.BuildConfig
+import com.kyzer.jeuxa2.net.Peer
+import com.kyzer.jeuxa2.net.peer
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -22,7 +24,15 @@ data class Finished(
 /** Tout ce que l'app garde sur le téléphone. */
 class Storage(context: Context) {
     private val prefs = context.getSharedPreferences("jeuxa2", Context.MODE_PRIVATE)
-    private val saveFile = AtomicFile(File(context.filesDir, "partie_en_cours.json"))
+
+    /** Parties à deux : un fichier par joueur et par jeu. L'identifiant vient d'un autre téléphone : il n'est pas mis tel quel dans un nom. */
+    private val duoDir = File(context.filesDir, "parties").apply { mkdirs() }
+    private fun duoFile(gameId: String, playerId: String) =
+        AtomicFile(File(duoDir, "$gameId-${UUID.nameUUIDFromBytes(playerId.toByteArray())}.json"))
+
+    /** Parties contre le bot : un fichier par jeu. */
+    private val soloDir = File(context.filesDir, "bot").apply { mkdirs() }
+    private fun soloFile(gameId: String) = AtomicFile(File(soloDir, "$gameId.json"))
 
     /** Identifiant de ce téléphone : permet à l'hôte de reconnaître son invité. */
     val playerId: String = prefs.getString("id", null)
@@ -57,6 +67,16 @@ class Storage(context: Context) {
         get() = prefs.getString("password", "") ?: ""
         set(value) = prefs.edit().putString("password", value).apply()
 
+    /** Joueurs déjà vus sur le serveur : l'accueil les montre sans attendre sa réponse. */
+    var knownPlayers: List<Peer>
+        get() = runCatching {
+            val a = JSONArray(prefs.getString("players", "[]"))
+            List(a.length()) { a.getJSONObject(it) }.mapNotNull { it.peer() }
+        }.getOrDefault(emptyList())
+        set(value) = prefs.edit().putString(
+            "players", JSONArray(value.map { JSONObject().put("id", it.id).put("name", it.name).put("avatar", it.avatar) }).toString(),
+        ).apply()
+
     var sound: Boolean
         get() = prefs.getBoolean("sound", true)
         set(value) = prefs.edit().putBoolean("sound", value).apply()
@@ -65,25 +85,52 @@ class Storage(context: Context) {
         get() = prefs.getBoolean("vibration", true)
         set(value) = prefs.edit().putBoolean("vibration", value).apply()
 
-    @Synchronized
-    fun savedGame(): JSONObject? = runCatching { JSONObject(saveFile.readFully().toString(Charsets.UTF_8)) }.getOrNull()
+    init {
+        // Avant, une seule partie à deux était gardée : on la range avec les autres.
+        val old = AtomicFile(File(context.filesDir, "partie_en_cours.json"))
+        read(old)?.let { j -> j.optString("guestId").takeIf { it.isNotEmpty() }?.let { write(duoFile(j.optString("game"), it), j) } }
+        old.delete()
+    }
 
     @Synchronized
-    fun saveGame(state: JSONObject?) {
+    fun savedGame(gameId: String, playerId: String): JSONObject? = read(duoFile(gameId, playerId))
+
+    @Synchronized
+    fun saveGame(gameId: String, playerId: String, state: JSONObject?) = write(duoFile(gameId, playerId), state)
+
+    /** Toutes les parties à deux à reprendre, la dernière jouée d'abord. */
+    @Synchronized
+    fun savedGames(): List<JSONObject> = recent(duoDir).mapNotNull { read(AtomicFile(it)) }
+
+    @Synchronized
+    fun savedSolo(gameId: String): JSONObject? = read(soloFile(gameId))
+
+    @Synchronized
+    fun saveSolo(gameId: String, state: JSONObject?) = write(soloFile(gameId), state)
+
+    /** Jeux qui ont une partie contre le bot à reprendre, la dernière jouée d'abord. */
+    @Synchronized
+    fun soloGames(): List<String> = recent(soloDir).map { it.nameWithoutExtension }
+
+    private fun recent(dir: File) = dir.listFiles().orEmpty().filter { it.extension == "json" }.sortedByDescending { it.lastModified() }
+
+    private fun read(file: AtomicFile): JSONObject? = runCatching { JSONObject(file.readFully().toString(Charsets.UTF_8)) }.getOrNull()
+
+    private fun write(file: AtomicFile, state: JSONObject?) {
         if (state == null) {
-            saveFile.delete()
+            file.delete()
             return
         }
         val out = try {
-            saveFile.startWrite()
+            file.startWrite()
         } catch (_: IOException) {
             return
         }
         try {
             out.write(state.toString().toByteArray())
-            saveFile.finishWrite(out)
+            file.finishWrite(out)
         } catch (_: IOException) {
-            saveFile.failWrite(out)
+            file.failWrite(out)
         }
     }
 

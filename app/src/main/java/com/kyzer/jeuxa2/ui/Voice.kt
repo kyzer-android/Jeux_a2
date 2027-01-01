@@ -56,12 +56,12 @@ import com.kyzer.jeuxa2.net.VoiceStep
 /** Place du micro sur la scène, à côté de l'adversaire ; son texte va dessous, ou à droite si [textAfter]. */
 class VoiceSpot(val x: Int = 296, val y: Int = 9, val textAfter: Boolean = false)
 
-/** L'appel audio, par-dessus n'importe quel jeu en ligne : le micro près de l'adversaire, et ses messages. */
+/** L'appel audio, par-dessus n'importe quel jeu à deux : le micro près de l'adversaire, et ses messages. */
 @Composable
 fun VoiceLayer(vm: AppViewModel, opponent: String, spot: VoiceSpot = VoiceSpot()) {
-    val offered by vm.canTalk.collectAsState()
+    val reachable by vm.canTalk.collectAsState()
     val voice by vm.voice.collectAsState()
-    if (!offered) return
+    if (reachable == null) return
 
     val context = LocalContext.current
     // Ce qu'on fera une fois le micro autorisé : demander, ou accepter.
@@ -82,9 +82,11 @@ fun VoiceLayer(vm: AppViewModel, opponent: String, spot: VoiceSpot = VoiceSpot()
     }
 
     StageLayer {
-        Microphone(voice, Modifier.offset(spot.x.dp, spot.y.dp)) {
+        val asleep = reachable == false && voice.step == VoiceStep.OFF
+        Microphone(voice, asleep, Modifier.offset(spot.x.dp, spot.y.dp)) {
             when (voice.step) {
-                VoiceStep.OFF -> withMicrophone(vm::askToTalk)
+                // Sans serveur, on explique pourquoi, sans demander l'accès au micro.
+                VoiceStep.OFF -> if (asleep) vm.askToTalk() else withMicrophone(vm::askToTalk)
                 VoiceStep.ASKING -> vm.cancelTalk()
                 VoiceStep.ASKED -> withMicrophone(vm::acceptTalk)
                 VoiceStep.JOINING, VoiceStep.ON -> vm.toggleSilence()
@@ -119,9 +121,9 @@ private fun status(v: VoiceState, opponent: String): Pair<String, Boolean>? = wh
     else -> null
 }
 
-/** Bleu : appeler. Vert : on s'entend. Rouge barré : micro et son coupés. Il respire pendant l'attente. */
+/** Bleu : appeler. Vert : on s'entend. Rouge barré : micro et son coupés. Gris : serveur injoignable. Il respire pendant l'attente. */
 @Composable
-private fun Microphone(v: VoiceState, modifier: Modifier, onClick: () -> Unit) {
+private fun Microphone(v: VoiceState, asleep: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val waiting = v.step == VoiceStep.ASKING || v.step == VoiceStep.ASKED || v.step == VoiceStep.JOINING
     val breath by rememberInfiniteTransition(label = "micro").animateFloat(1f, 1.14f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "attente")
     val cut = v.silent && (v.step == VoiceStep.ON || v.step == VoiceStep.JOINING)
@@ -129,6 +131,7 @@ private fun Microphone(v: VoiceState, modifier: Modifier, onClick: () -> Unit) {
         cut -> listOf(Tone.ROUGE.top, Tone.ROUGE.bottom)
         v.step == VoiceStep.ON -> listOf(Color(0xFF7CFFB2), Color(0xFF068A68))
         waiting -> listOf(Tone.OR.top, Tone.OR.bottom)
+        asleep -> listOf(Tone.INACTIF.top, Tone.INACTIF.bottom)
         else -> listOf(Tone.BLEU.top, Tone.BLEU.bottom)
     }
     val label = when {

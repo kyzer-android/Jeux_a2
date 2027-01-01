@@ -25,7 +25,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         continue-on-error: true
         timeout-minutes: 55
-        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_6, disable-animations: true, ram-size: 4096M, script: bash essai/go.sh }
+        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_6, disable-animations: true, ram-size: 3072M, script: bash essai/go.sh }
       - if: always()
         run: |
           git config user.name essai; git config user.email essai@users.noreply.github.com

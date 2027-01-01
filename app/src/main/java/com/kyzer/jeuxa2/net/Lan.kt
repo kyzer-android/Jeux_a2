@@ -14,7 +14,7 @@ import java.net.Socket
 object Lan {
     /** Adresse IPv4 locale à communiquer à l'autre joueur (Wi-Fi ou partage de connexion). */
     fun localIp(): String? = try {
-        NetworkInterface.getNetworkInterfaces().toList()
+        NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
             .filter { it.isUp && !it.isLoopback && !it.name.startsWith("tun") && !it.name.startsWith("rmnet") }
             .sortedByDescending { it.name.startsWith("wlan") || it.name.startsWith("ap") || it.name.startsWith("swlan") }
             .flatMap { it.inetAddresses.toList() }
