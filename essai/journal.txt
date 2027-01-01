@@ -40,3 +40,17 @@ capture 3 refus Mathieu
 capture 4 accueil Mathieu
 capture 5 accueil-paysage Mathieu
    ok 58 s
+== invitation
+capture 6 jeux Mathieu
+capture 7 jeux-paysage Mathieu
+capture 8 jeux-regles Mathieu
+capture 9 jeux-othello Mathieu
+capture 10 invitation Shirley
+    Shirley chemin direct
+   coup de Shirley 19
+   coup de Mathieu 20
+   coup de Shirley 21
+   coup de Mathieu 18
+capture 11 partie Mathieu
+capture 12 partie Shirley
+   ok 62 s
