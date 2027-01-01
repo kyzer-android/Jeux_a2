@@ -227,3 +227,9 @@ Mathieu ['Shirley a refusé.', 'OK']
 capture 35 ECHEC-ancienne-sauvegarde Shirley
 Shirley ['Partie fermée', "Mathieu a quitté la table. S'il la reprend, il t'invitera à nouveau.", 'Retour']
 
+ECHECS : ['micro', 'serveur-coupe', 'quitter', 'sans-serveur', 'retour-serveur', 'robi', 'ancienne-sauvegarde']
+Jeux à 2 : port 47310, notifications inactives, appel audio actif
+Jeux à 2 : port 47310, notifications inactives, appel audio actif
+Mem:           15983        9280         378          51        6719        6702
+Swap:           3071           0        3071
+
