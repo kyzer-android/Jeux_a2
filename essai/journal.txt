@@ -62,3 +62,7 @@ capture 12 partie Shirley
    coup de Shirley 61
    coup de Mathieu 31
    ok 26 s
+== micro
+capture 13 micro-demande Shirley
+capture 14 micro-attente Mathieu
+   ok 46 s
