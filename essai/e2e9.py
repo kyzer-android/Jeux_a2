@@ -133,7 +133,7 @@ def connexion():
         z.tap("Réglages",exact=True); z.field("Mot de passe","essai"); z.tap("Se connecter",exact=True); z.find("Avec qui tu joues")
     A.find("Shirley"); A.find("En ligne"); B.find("Mathieu"); A.shot("accueil"); A.rotate(1); A.shot("accueil-paysage"); A.rotate(0)
 def invitation():
-    A.tap("Shirley"); A.find("contre Shirley"); A.shot("jeux"); A.rotate(1); A.shot("jeux-paysage"); A.rotate(0); A.tap("Règles",exact=True); A.find("Masquer les règles"); A.shot("jeux-regles"); A.tap("Othello",exact=True); time.sleep(.5); A.shot("jeux-othello")
+    A.tap("Shirley"); A.find("contre Shirley"); A.shot("jeux"); A.rotate(1); A.shot("jeux-paysage"); A.rotate(0); A.tap("Règles",exact=True); A.find("Masquer les règles"); A.shot("jeux-regles"); A.tap("Masquer les règles"); A.tap("Othello",exact=True); time.sleep(.5); A.tap("Sans limite",exact=True); A.shot("jeux-othello")
     A.tap("Inviter",exact=True); A.find("Invitation envoyée"); B.find("Mathieu t'invite"); B.shot("invitation"); B.tap("Refuser",exact=True); A.find("refusé"); A.tap("OK",exact=True)
     A.tap("Inviter",exact=True); B.find("Mathieu t'invite"); B.tap("Jouer",exact=True)
     for z in (A,B): z.wait(lambda v:v["game"]=="othello",30)
@@ -142,9 +142,10 @@ def coupure():
     bloque(True); t=time.time(); attend(lambda: B.chemin[-1]=="serveur","retour au serveur"); print("   bascule en",round(time.time()-t,1),"s"); coups(3); bloque(False)
     attend(lambda: B.chemin[-1]=="direct","retour en direct",30); coups(2)
 def micro():
-    A.tap("Parler avec l'autre joueur"); B.find("Mathieu veut te parler"); B.shot("micro-demande"); A.shot("micro-attente"); B.tap("Refuser",exact=True); A.find("ne veut pas parler"); A.tap("OK",exact=True)
+    A.tap("Parler avec l'autre joueur"); b=B.find("Refuser",exact=True); B.shot("micro-demande"); A.shot("micro-attente"); B.sh(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}"); A.find("ne veut pas parler"); A.tap("OK",exact=True)
 def serveur_coupe():
     serveur(False); time.sleep(2); coups(3); assert B.chemin[-1]=="direct"; A.tap("Parler avec l'autre joueur"); A.find("Le micro passe par le serveur"); A.shot("micro-sans-serveur"); A.tap("OK",exact=True); coups(1)
+    serveur(True); time.sleep(8); coups(3); assert B.chemin[-1]=="direct"; A.shot("serveur-revenu"); serveur(False); time.sleep(1)
 def sens(quand,z=None):
     z=z or A; print("   sens",quand,z.sh("settings get system user_rotation; settings get system accelerometer_rotation; dumpsys window displays | grep -iE 'mUserRotation|mCurrentAppOrientation|mLastOrientation|mRotation=|mSensorRotation|OrientationSource'; dumpsys activity activities | grep -iE 'requestedOrientation|mOrientation' | head"),flush=True)
 def quitter():

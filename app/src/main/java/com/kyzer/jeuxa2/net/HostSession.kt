@@ -50,7 +50,10 @@ class HostSession(
     private var guestId: String? = saved?.getString("guestId") ?: invited?.id
     private var guestName: String = saved?.getString("guestName") ?: invited?.name ?: ""
     private var guestAvatar: String = saved?.optString("guestAvatar") ?: invited?.avatar ?: ""
-    private var guest: Link? = null
+    @Volatile private var guest: Link? = null
+
+    /** Vrai quand l'invité est relié sans passer par le serveur. */
+    val isDirect get() = guest is LineConnection
 
     /** Le passage par le serveur, quand l'invité a trouvé plus court par le Wi-Fi : il peut y revenir à tout moment. */
     private var detour: Link? = null

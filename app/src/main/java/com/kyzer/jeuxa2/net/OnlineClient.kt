@@ -26,7 +26,9 @@ class OnlineClient(private val events: Events) {
 
         /** L'autre joueur, ou ma propre connexion, disparaît ou revient. */
         fun onPeer(table: String, online: Boolean)
-        fun onTableEnd()
+
+        /** La table est fermée. [lost] : le serveur l'a oubliée, par exemple parce qu'il a redémarré. */
+        fun onTableEnd(lost: Boolean)
 
         /** Accès à la salle audio, ou [why] s'il est refusé. */
         fun onVoice(url: String, token: String, why: String)
@@ -140,7 +142,7 @@ class OnlineClient(private val events: Events) {
             "voice" -> if (m.optString("table") == table) events.onVoice(m.optString("url"), m.optString("token"), m.optString("why"))
             "table-end" -> {
                 table = null
-                events.onTableEnd()
+                events.onTableEnd(m.optBoolean("lost"))
             }
         }
     }

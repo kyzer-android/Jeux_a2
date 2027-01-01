@@ -237,7 +237,7 @@ class RelayGuestSession(
     private var notBefore = System.nanoTime()
     @Volatile private var relayUp = true
 
-    /** Vrai quand la partie passe par le réseau local : pour les tests, l'écran n'en sait rien. */
+    /** Vrai quand la partie passe par le réseau local, sans le serveur. */
     val isDirect get() = direct
 
     init {

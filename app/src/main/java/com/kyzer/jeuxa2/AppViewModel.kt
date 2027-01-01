@@ -557,7 +557,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         relay = this.online.Relay(table)
     }
 
-    override fun onTableEnd() {
+    override fun onTableEnd(lost: Boolean) {
+        // Le serveur a redémarré pendant une partie en direct : elle n'a pas besoin de lui, seul le micro en dépend.
+        if (lost && (onlineHost?.isDirect == true || onlineGuest?.isDirect == true)) return updateTalk()
         onlineGuest?.hostLeft()
         if (onlineHost != null) {
             val name = (session.value as? SessionState.Playing)?.opponent ?: "L'autre joueur"

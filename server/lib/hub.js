@@ -130,7 +130,8 @@ const createHub = ({ players, pusher = null, voice = null, inviteMs = INVITE_MS,
     rejoin(id, m) {
       const table = tables.get(m.table);
       if (!table || (table.host !== id && table.guest !== id)) {
-        send(id, { t: 'table-end' });
+        // « lost » : personne n'a quitté, c'est le serveur qui ne la connaît plus. Une partie en direct peut continuer.
+        send(id, { t: 'table-end', lost: true });
         return;
       }
       table.active.add(id);
