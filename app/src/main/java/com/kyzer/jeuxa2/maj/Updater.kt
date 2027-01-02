@@ -1,12 +1,16 @@
 package com.kyzer.jeuxa2.maj
 
+import android.Manifest
 import android.app.PendingIntent
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.core.content.FileProvider
 import com.kyzer.jeuxa2.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,7 +72,24 @@ class Updater(private val context: Context, private val server: () -> String) {
         null
     }
 
-    suspend fun download(v: NewVersion) {
+    /** « Mettre à jour » : télécharge, puis ouvre aussitôt l'installation. */
+    suspend fun update(v: NewVersion) {
+        // L'autorisation d'abord : la demander après le téléchargement ferait revenir deux fois sur cet écran.
+        if (!allowed()) return
+        download(v)
+        install()
+    }
+
+    /** Vrai si l'app peut installer ; sinon, ouvre le réglage d'Android qui l'y autorise. */
+    private fun allowed(): Boolean {
+        if (context.packageManager.canRequestPackageInstalls()) return true
+        context.startActivity(
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        return false
+    }
+
+    private suspend fun download(v: NewVersion) {
         _state.value = UpdateState.Downloading(v, 0)
         _state.value = withContext(Dispatchers.IO) {
             try {
@@ -117,17 +138,17 @@ class Updater(private val context: Context, private val server: () -> String) {
     }
 
     /**
-     * Installe la mise à jour, ou ouvre d'abord le réglage qui y autorise l'app.
+     * Installe la mise à jour téléchargée, comme dans one2one et Mon Elegoo.
      *
-     * On remet le fichier directement à l'installateur d'Android, sans « ouvrir avec » : une autre app
-     * (App Manager par exemple) peut s'être déclarée pour les APK, et ne pas savoir lire le nôtre.
+     * La fenêtre d'installation d'Android propose « Ouvrir » à la fin : Android ferme l'app pour la
+     * remplacer, et elle ne peut pas se rouvrir seule. Sans cette fenêtre, on installe quand même.
      */
     suspend fun install() {
         val ready = _state.value as? UpdateState.Ready ?: return
-        if (!context.packageManager.canRequestPackageInstalls()) {
-            context.startActivity(
-                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
+        if (!allowed()) return
+        if (openInstaller(ready.apk)) {
+            // La fenêtre peut être refermée sans rien installer : le bouton reste donc utilisable.
+            _state.value = ready.copy(installing = false, error = null)
             return
         }
         _state.value = ready.copy(installing = true, error = null)
@@ -146,6 +167,30 @@ class Updater(private val context: Context, private val server: () -> String) {
         _state.value = ready.copy(installing = false, error = error)
     }
 
+    /**
+     * Ouvre la fenêtre d'installation d'Android. Faux si elle est introuvable.
+     *
+     * On la désigne nommément, sans « ouvrir avec » : une autre app (App Manager par exemple) peut
+     * s'être déclarée pour les APK, et ne pas savoir lire le nôtre.
+     */
+    private fun openInstaller(apk: File): Boolean {
+        val packages = context.packageManager
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(FileProvider.getUriForFile(context, "${context.packageName}.files", apk), "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        val installer = packages.queryIntentActivities(intent, PackageManager.MATCH_SYSTEM_ONLY).map { it.activityInfo.packageName }
+            .firstOrNull { packages.checkPermission(Manifest.permission.INSTALL_PACKAGES, it) == PackageManager.PERMISSION_GRANTED } ?: return false
+        return try {
+            context.startActivity(intent.setPackage(installer))
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    /** Remet le fichier à Android sans passer par sa fenêtre. */
     private fun handOver(apk: File) {
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {

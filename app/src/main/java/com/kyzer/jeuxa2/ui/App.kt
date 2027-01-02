@@ -45,7 +45,7 @@ fun App(vm: AppViewModel) = JeuxTheme {
 private fun Screens(vm: AppViewModel, update: UpdateState, screen: Screen) {
     if (update !is UpdateState.Ok && screen != Screen.Session) {
         // Tant qu'une mise à jour est nécessaire, rien d'autre n'est accessible.
-        UpdateScreen(update, vm::download, vm::installUpdate)
+        UpdateScreen(update, vm::update, vm::installUpdate)
         return
     }
     BackHandler(enabled = screen !is Screen.Home && screen !is Screen.Session && (screen as? Screen.Profile)?.first != true) { vm.home() }
@@ -134,7 +134,7 @@ fun AskNotifications() {
 }
 
 @Composable
-private fun UpdateScreen(state: UpdateState, onDownload: (NewVersion) -> Unit, onInstall: () -> Unit) = Page {
+private fun UpdateScreen(state: UpdateState, onUpdate: (NewVersion) -> Unit, onInstall: () -> Unit) = Page {
     if (state == UpdateState.Checking || state == UpdateState.Ok) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return@Page
@@ -145,10 +145,12 @@ private fun UpdateScreen(state: UpdateState, onDownload: (NewVersion) -> Unit, o
                 Text("Mise à jour obligatoire", style = MaterialTheme.typography.headlineMedium)
                 Text(
                     "Version installée : ${BuildConfig.VERSION_NAME}\nNouvelle version : ${state.version.name}\n\n" +
-                        "Vos deux téléphones doivent avoir la même version pour jouer ensemble."
+                        "Vos deux téléphones doivent avoir la même version pour jouer ensemble.\n\n" +
+                        "La première fois, Android te demande d'autoriser Jeux à 2 à installer des applications. " +
+                        "Active l'option, reviens ici, puis touche à nouveau le bouton."
                 )
                 state.error?.let { Text(it, color = Palette.Alerte) }
-                GameButton(if (state.error == null) "Télécharger" else "Réessayer", Modifier.fillMaxWidth()) { onDownload(state.version) }
+                GameButton(if (state.error == null) "Mettre à jour" else "Réessayer", Modifier.fillMaxWidth()) { onUpdate(state.version) }
             }
             is UpdateState.Downloading -> {
                 Text("Téléchargement…", style = MaterialTheme.typography.headlineMedium)
@@ -158,9 +160,8 @@ private fun UpdateScreen(state: UpdateState, onDownload: (NewVersion) -> Unit, o
             is UpdateState.Ready -> {
                 Text("Prête à installer", style = MaterialTheme.typography.headlineMedium)
                 Text(
-                    "La première fois, Android te demande d'autoriser Jeux à 2 à installer des applications. " +
-                        "Active l'option, reviens ici, puis touche à nouveau Installer.\n\n" +
-                        "L'app se ferme pendant l'installation : il suffit de la rouvrir ensuite."
+                    "Touche « Installer » dans la fenêtre d'Android, puis « Ouvrir » à la fin.\n\n" +
+                        "Si cette fenêtre n'apparaît pas, ou si tu l'as fermée, touche le bouton ci-dessous."
                 )
                 state.error?.let { Text(it, color = Palette.Alerte) }
                 if (state.installing) LinearProgressIndicator(Modifier.fillMaxWidth())

@@ -2,6 +2,10 @@
 
 La publication se lance à la main : onglet Actions, « Publier ».
 
+## Mise à jour plus simple
+
+- Un seul bouton, « Mettre à jour », puis la fenêtre d'installation d'Android, qui propose « Ouvrir » à la fin : plus besoin de relancer l'app à la main
+
 ## Une seule partie en cours pour les deux joueurs
 
 - Une partie à deux est gardée par le serveur après chaque coup : une par jeu et par couple de joueurs, la même sur les deux téléphones

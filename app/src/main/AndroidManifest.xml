@@ -19,6 +19,16 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
+    <queries>
+        <!-- Trouver l'installateur d'Android, pour lui confier la mise à jour -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data
+                android:mimeType="application/vnd.android.package-archive"
+                android:scheme="content" />
+        </intent>
+    </queries>
+
     <application
         android:name=".JeuxApp"
         android:allowBackup="false"
@@ -46,7 +56,18 @@
             </intent-filter>
         </service>
 
-        <!-- Réponses de l'installateur d'Android pendant une mise à jour -->
+        <!-- Prête la mise à jour téléchargée à l'installateur d'Android -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/files" />
+        </provider>
+
+        <!-- Réponses de l'installateur d'Android quand la mise à jour se fait sans sa fenêtre -->
         <receiver
             android:name=".maj.InstallReceiver"
             android:exported="false" />

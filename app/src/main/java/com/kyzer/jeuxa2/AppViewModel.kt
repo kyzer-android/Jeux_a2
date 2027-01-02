@@ -296,8 +296,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), OnlineClient.Event
         if (current == null) viewModelScope.launch { updater.check() }
     }
 
-    fun download(v: NewVersion) {
-        viewModelScope.launch { updater.download(v) }
+    fun update(v: NewVersion) {
+        InstallReceiver.onEnd = updater::installEnded
+        viewModelScope.launch { updater.update(v) }
     }
 
     fun installUpdate() {
